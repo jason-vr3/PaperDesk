@@ -1,0 +1,5 @@
+name = "paperdesk-web"
+compatibility_date = "2026-06-01"
+preview_urls = false
+[assets]
+directory = "../dist"

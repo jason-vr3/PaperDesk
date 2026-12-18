@@ -2,6 +2,14 @@ name: 功能建议
 description: 提出具体办公场景与功能建议
 title: "[Feature] "
 body:
+  - type: checkboxes
+    id: edition
+    attributes:
+      label: 希望在哪些版本使用？
+      options:
+        - label: v2 Desktop 桌面版
+        - label: v3 Native 原生版
+        - label: v4 Web 网页版
   - type: textarea
     id: need
     attributes:

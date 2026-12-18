@@ -1,0 +1,14 @@
+{
+  "name": "轻页 PaperDesk Web",
+  "short_name": "轻页",
+  "description": "在本机整理图片与 PDF，离线也能使用",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#e6f2ff",
+  "theme_color": "#e6f2ff",
+  "icons": [
+    {"src":"icon-192.png","sizes":"192x192","type":"image/png"},
+    {"src":"icon-512.png","sizes":"512x512","type":"image/png","purpose":"any maskable"}
+  ]
+}

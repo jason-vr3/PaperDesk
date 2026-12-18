@@ -1,16 +1,12 @@
-# Third-party notices
+# 许可与第三方组件
 
-PaperDesk source is licensed under AGPL-3.0-or-later. Copyright (c) 2026 jason-vr3 and contributors.
+Copyright © 2026 [jason-vr3](https://github.com/jason-vr3)。仓库附有 [GNU AGPL v3 全文](LICENSE)。各版本独立构建，具体声明随各自源码和分发包提供。
 
-| Component | Version | License / upstream |
-|---|---|---|
-| PyMuPDF / bundled MuPDF | 1.26.7 | GNU AGPL v3 or commercial license; this release uses the AGPL option. https://pymupdf.readthedocs.io/en/latest/about.html |
-| PySide6 Essentials / Qt | 6.8.3 | LGPL v3 / GPL / commercial options; dynamically linked, using the LGPL option. https://doc.qt.io/qtforpython-6/licenses.html |
-| Shiboken6 | 6.8.3 | LGPL v3; included with PySide6 |
-| Pillow | 13.0.0 | HPND and bundled codec notices; https://python-pillow.github.io/ |
-| CPython | 3.12 | PSF License; bundled by PyInstaller |
-| PyInstaller bootloader | 6.22.3 | GPL with bootloader exception; https://pyinstaller.org/en/stable/license.html |
+| 版本 | 项目代码许可 | 主要组件与来源 |
+| --- | --- | --- |
+| Desktop v2 | AGPL-3.0-or-later | [PyQt5、Qt 5、PyMuPDF、Pillow 和打包工具](v2-desktop/THIRD_PARTY_NOTICES.md) |
+| Native v3 | AGPL-3.0 | [iTextSharp、BouncyCastle、PDFium](v3-native/NOTICE.md) |
+| Web v4 | AGPL-3.0-or-later | [MuPDF.js 与 WebAssembly](v4-web/ENGINE.md)、[Lucide 图标](v4-web/LUCIDE-LICENSE.txt) |
+| v1 归档 | AGPL-3.0-or-later | [PySide6、Qt 6、PyMuPDF 和其他组件](v1-legacy/THIRD_PARTY_NOTICES.md) |
 
-Full notices shipped by installed distributions are copied into `licenses/` by the build script. Keep that folder with binary redistributions. Python's bundled license is also retained by PyInstaller. Qt dynamic libraries remain external in `_internal/PySide6`; do not replace the folder-based package with a locked-down distribution that prevents library replacement or debugging modifications. Qt/PySide sources are available from https://code.qt.io/ and https://download.qt.io/official_releases/QtForPython/ matching the listed version. MuPDF sources: https://mupdf.com/releases/ .
-
-No paid SDK, cloud processing service, or downloaded runtime is required by the end-user application.
+请保留随包的版权、许可和源码信息。Web 构建会将对应源码放在站点中，可通过帮助界面下载。修改部署内容后请从相应源码重新构建站点。

@@ -1,0 +1,8 @@
+[
+  "engine/index.js",
+  "engine/worker.js",
+  "engine/core.js",
+  "engine/vendor/mupdf.js",
+  "engine/vendor/mupdf-wasm.js",
+  "engine/vendor/mupdf-wasm.wasm"
+]

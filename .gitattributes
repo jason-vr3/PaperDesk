@@ -1,0 +1,10 @@
+# Keep release inputs stable when cloning with Git for Windows.
+* text=auto eol=lf
+*.ico binary
+*.png binary
+*.wasm binary
+*.zip binary
+v3-native/**/*.cs -text whitespace=cr-at-eol
+# The Web packer includes all listed source bytes in the downloadable ZIP.
+v4-web/** -text
+v4-web/engine/vendor/** -text linguist-vendored

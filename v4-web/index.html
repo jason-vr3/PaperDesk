@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#e6f2ff"><meta name="referrer" content="no-referrer">
+<title>轻页 PaperDesk · PDF 整理与压缩</title>
+<link rel="icon" href="mark.svg"><link rel="apple-touch-icon" href="icon-192.png"><link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wall"></div>
+<header>
+ <div class="brand"><img src="mark.svg" alt=""><strong>轻页</strong><span>PaperDesk</span></div>
+ <div class="space"></div>
+ <button data-act="privacy" class="quiet local" title="文件只在此设备处理"><i data-i="ShieldCheck"></i><span>仅在本机处理</span></button>
+ <div class="sep"></div>
+ <button data-act="theme" class="glass round" aria-label="外观" title="外观与离线设置"><i data-i="Sun"></i></button>
+ <button data-act="help" class="glass round" aria-label="使用帮助" title="使用帮助"><i data-i="CircleHelp"></i></button>
+</header>
+<main id="home">
+ <div class="welcome">
+ <nav class="tabs glass" aria-label="工具"><button data-act="organize" class="active"><i data-i="Layers"></i>整理 PDF</button><button data-act="compressMode"><i data-i="Shrink"></i>压缩 PDF</button></nav>
+ <section class="drop glass" id="drop">
+  <img class="folder" src="folder.svg" alt="" draggable="false">
+  <h1 id="headline">把图片和 PDF 拖到这里</h1>
+  <p id="intro">合并文件、调整顺序、裁剪和旋转页面</p>
+  <div class="start">
+   <button class="primary" data-act="open"><i data-i="FolderOpen"></i>选择文件</button>
+   <button class="glass" data-act="paste" id="homePaste"><i data-i="ClipboardPaste"></i>粘贴图片<kbd>Ctrl V</kbd></button>
+   <button class="glass" data-act="photo" id="photo"><i data-i="Camera"></i>拍照</button>
+  </div>
+  <div class="formats" id="formats">PDF <b>·</b> JPG <b>·</b> PNG <b>·</b> WebP</div>
+ </section>
+ <div class="homebottom"><button class="quiet" data-act="sample"><i data-i="FileText"></i>用示例体验</button><span></span><button class="quiet" data-act="theme" id="offline"><i data-i="CloudOff"></i><span>离线使用</span></button></div>
+ </div>
+</main>
+<main id="desk" hidden>
+ <div class="workbar glass rail">
+ <button class="solid" data-act="add"><i data-i="Plus"></i>添加<span class="wide">文件</span></button>
+ <button data-act="paste" title="粘贴图片 Ctrl+V"><i data-i="ClipboardPaste"></i><span class="wide">粘贴</span></button>
+ <div class="sep"></div>
+ <button data-act="undo" title="撤销 Ctrl+Z"><i data-i="Undo2"></i></button>
+ <button data-act="redo" title="重做 Ctrl+Shift+Z"><i data-i="Redo2"></i></button>
+ <div class="sep big"></div>
+ <div id="docTitle" class="big"></div><div class="space"></div>
+ <button data-act="new" title="新建" class="big"><i data-i="FilePlus2"></i>新建</button>
+ <button data-act="compress" title="压缩 PDF"><i data-i="Shrink"></i><span class="wide">压缩</span></button>
+ <button data-act="export" class="primary"><i data-i="FileDown"></i>导出<span class="wide"> PDF</span></button>
+ </div>
+ <div class="workspace">
+ <aside class="glass" aria-label="页面列表">
+ <div class="sidehead"><strong id="pageCount"></strong><div class="space"></div><button class="text" data-act="all">全选</button></div>
+ <div id="thumbs" role="listbox" aria-label="页面缩略图" aria-multiselectable="true"></div>
+ <div id="sidenote"><span id="count"></span><button class="text" data-act="insert">插入指定页</button></div>
+ </aside>
+ <section class="studio glass">
+ <div class="editbar rail">
+ <button data-act="left" title="内容左转 90°"><i data-i="RotateCcw"></i><span>左转</span></button>
+ <button data-act="right" title="内容右转 90°"><i data-i="RotateCw"></i><span>右转</span></button>
+ <button data-act="crop" title="裁剪当前页"><i data-i="Crop"></i><span>裁剪</span></button>
+ <button data-act="copy" title="复制所选页 Ctrl+D"><i data-i="Copy"></i><span>复制</span></button>
+ <button data-act="delete" title="删除所选页"><i data-i="Trash2"></i><span>删除</span></button>
+ <div class="space"></div>
+ <button data-act="paper" class="paperbtn" title="纸张方向与边距"><i data-i="SlidersHorizontal"></i><span>纸张</span></button>
+ <button data-act="more" title="更多操作"><i data-i="Ellipsis"></i></button>
+ </div>
+ <div id="surface"><div id="mat"><canvas id="sheet" aria-label="页面预览"></canvas></div></div>
+ <div id="sheetCaption"></div>
+ <div class="viewer rail">
+ <button data-act="first" class="big" title="首页"><i data-i="ChevronsLeft"></i></button>
+ <button data-act="prev" title="上一页"><i data-i="ChevronLeft"></i></button>
+ <input id="pageNo" inputmode="numeric" aria-label="跳转到页"><span id="total"></span>
+ <button data-act="next" title="下一页"><i data-i="ChevronRight"></i></button>
+ <button data-act="last" class="big" title="末页"><i data-i="ChevronsRight"></i></button>
+ <div class="space"></div>
+ <button data-act="zoomOut" title="缩小"><i data-i="Minus"></i></button>
+ <button data-act="zoom" id="zoom" title="选择缩放方式">适合窗口</button>
+ <button data-act="zoomIn" title="放大"><i data-i="Plus"></i></button>
+ <button data-act="full" title="大图预览"><i data-i="Maximize"></i></button>
+ </div>
+ </section>
+ </div>
+</main>
+<input type="file" id="picker" accept=".pdf,.png,.jpg,.jpeg,.webp,.bmp,.tif,.tiff,application/pdf,image/*" multiple hidden>
+<input type="file" id="camera" accept="image/*" capture="environment" hidden>
+<dialog id="pop" class="glass"></dialog>
+<dialog id="busy" class="glass"><h2 id="job"></h2><progress id="progress" max="1"></progress><p id="progressMessage"></p><button id="cancelJob">取消</button></dialog>
+<div role="status" id="toast" hidden></div>
+<div id="overlay" hidden>松开即可添加文件</div>
+<noscript>请启用 JavaScript 后使用轻页。</noscript>
+<script type="module" src="app.js"></script>
+</body></html>

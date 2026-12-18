@@ -1,0 +1,156 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="轻页 PaperDesk Native" Width="1160" Height="790" MinWidth="790" MinHeight="520" WindowStartupLocation="CenterScreen"
+    FontFamily="Microsoft YaHei UI, Segoe UI" FontSize="13" TextOptions.TextFormattingMode="Display"
+    Foreground="{DynamicResource Ink}" Background="{DynamicResource BackgroundWash}" AllowDrop="True" SnapsToDevicePixels="True">
+  <Window.Resources>
+    <SolidColorBrush x:Key="Ink" Color="#1C3047"/>
+    <SolidColorBrush x:Key="Hint" Color="#50667D"/>
+    <SolidColorBrush x:Key="Frost" Color="#CEFFFFFF"/>
+    <SolidColorBrush x:Key="Stroke" Color="#F0FFFFFF"/>
+    <SolidColorBrush x:Key="ControlFill" Color="#C0FFFFFF"/>
+    <SolidColorBrush x:Key="Hover" Color="#E0EEFC"/>
+    <SolidColorBrush x:Key="Selected" Color="#D1E6FD"/>
+    <SolidColorBrush x:Key="Blue" Color="#1B65D9"/>
+    <SolidColorBrush x:Key="BlueText" Color="#1157AC"/>
+    <LinearGradientBrush x:Key="BackgroundWash" StartPoint="0,0" EndPoint="1,1">
+      <GradientStop Color="#E6F1FD" Offset="0"/><GradientStop Color="#E5F6F2" Offset="0.48"/><GradientStop Color="#E5EBFB" Offset="1"/>
+    </LinearGradientBrush>
+    <Style TargetType="Button">
+      <Setter Property="Background" Value="{DynamicResource ControlFill}"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource Stroke}"/><Setter Property="Padding" Value="12,7"/><Setter Property="Margin" Value="3,0"/>
+      <Setter Property="Cursor" Value="Hand"/><Setter Property="MinHeight" Value="32"/>
+      <Setter Property="Template">
+        <Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="Shell" CornerRadius="11" BorderThickness="1"
+          Padding="{TemplateBinding Padding}" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}">
+          <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True"/>
+        </Border><ControlTemplate.Triggers>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Shell" Property="BorderBrush" Value="#7299E1"/><Setter TargetName="Shell" Property="Opacity" Value=".86"/></Trigger>
+          <Trigger Property="IsPressed" Value="True"><Setter TargetName="Shell" Property="Opacity" Value=".65"/></Trigger>
+          <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Shell" Property="Opacity" Value=".46"/></Trigger>
+          <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Shell" Property="BorderBrush" Value="#1B65D9"/></Trigger>
+        </ControlTemplate.Triggers></ControlTemplate></Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="MainButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+      <Setter Property="Background" Value="{DynamicResource Blue}"/><Setter Property="Foreground" Value="White"/><Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Padding" Value="18,9"/><Setter Property="BorderBrush" Value="#4594F7"/>
+    </Style>
+    <Style x:Key="Pane" TargetType="Border">
+      <Setter Property="Background" Value="{DynamicResource Frost}"/><Setter Property="CornerRadius" Value="20"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource Stroke}"/><Setter Property="BorderThickness" Value="1.2"/>
+    </Style>
+    <Style x:Key="Soft" TargetType="TextBlock"><Setter Property="Foreground" Value="{DynamicResource Hint}"/><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="FontSize" Value="12"/></Style>
+    <Style TargetType="TextBox"><Setter Property="Padding" Value="4,5"/><Setter Property="VerticalContentAlignment" Value="Center"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/><Setter Property="Background" Value="{DynamicResource ControlFill}"/><Setter Property="BorderBrush" Value="#88A1B9"/></Style>
+    <Style TargetType="ListBoxItem">
+      <Setter Property="Padding" Value="9"/><Setter Property="Margin" Value="1,3"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+      <Setter Property="Foreground" Value="{DynamicResource Ink}"/><Setter Property="Template">
+        <Setter.Value><ControlTemplate TargetType="ListBoxItem">
+          <Border x:Name="Tile" CornerRadius="14" Padding="{TemplateBinding Padding}" BorderThickness="1" Background="Transparent" BorderBrush="Transparent">
+            <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Center"/>
+          </Border><ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Tile" Property="Background" Value="{DynamicResource Hover}"/></Trigger>
+            <Trigger Property="IsSelected" Value="True"><Setter TargetName="Tile" Property="Background" Value="{DynamicResource Selected}"/><Setter TargetName="Tile" Property="BorderBrush" Value="#70ABF4"/></Trigger>
+          </ControlTemplate.Triggers></ControlTemplate></Setter.Value>
+      </Setter>
+    </Style>
+  </Window.Resources>
+  <Grid Margin="16,10,16,8">
+    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+    <Grid Margin="5,5,3,14">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+      <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+        <Image x:Name="Logo" Width="42" Height="42" Margin="0,0,10,0" RenderOptions.BitmapScalingMode="HighQuality"/>
+        <StackPanel><TextBlock FontSize="19" FontWeight="Bold">轻页 <Run FontSize="15">PaperDesk</Run></TextBlock>
+        <TextBlock Style="{StaticResource Soft}" FontSize="11">Native  ·  v3.0 beta</TextBlock></StackPanel>
+      </StackPanel>
+      <TextBlock x:Name="DocTitle" Grid.Column="1" Style="{StaticResource Soft}" FontSize="13" TextTrimming="CharacterEllipsis" Margin="16,0" HorizontalAlignment="Center"/>
+      <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+        <Button x:Name="Add" Content="＋ 添加文件"/><Button x:Name="Paste" Content="粘贴图片"/>
+        <Button x:Name="Compress" Content="压缩 PDF"/><Button x:Name="Export" Style="{StaticResource MainButton}" Content="导出 PDF  ›"/>
+        <Button x:Name="Menu" Content="•••" ToolTip="更多操作与主题" FontWeight="Bold"/>
+      </StackPanel>
+    </Grid>
+    <Grid Grid.Row="1">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="225" MinWidth="170" MaxWidth="390" x:Name="Sidebar"/><ColumnDefinition Width="12"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+      <Border Style="{StaticResource Pane}" Padding="9,13,9,10">
+        <DockPanel>
+          <Grid DockPanel.Dock="Top" Margin="7,0,7,10"><TextBlock FontSize="15" FontWeight="SemiBold" Text="页面"/><TextBlock x:Name="Count" HorizontalAlignment="Right" Style="{StaticResource Soft}">0 页</TextBlock></Grid>
+          <StackPanel DockPanel.Dock="Bottom"><WrapPanel HorizontalAlignment="Center" Margin="0,10,0,0">
+              <Button x:Name="Up" Padding="9,4" Content="前移"/><Button x:Name="Down" Padding="9,4" Content="后移"/><Button x:Name="Pick" Padding="9,4" Content="插入…"/>
+          </WrapPanel></StackPanel>
+          <Grid><ListBox x:Name="Pages" SelectionMode="Extended" Foreground="{DynamicResource Ink}" Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+            ScrollViewer.CanContentScroll="True" VirtualizingStackPanel.IsVirtualizing="True" VirtualizingStackPanel.VirtualizationMode="Recycling">
+              <ListBox.ItemTemplate><DataTemplate>
+                <Grid Height="89"><Grid.ColumnDefinitions><ColumnDefinition Width="69"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                  <Border Background="#17A4B2C1" Width="65" Height="88" CornerRadius="6"><Image Source="{Binding Thumbnail}" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/></Border>
+                  <StackPanel Grid.Column="1" Margin="9,0,0,0" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Index}" FontSize="15" Foreground="{DynamicResource BlueText}" FontWeight="SemiBold"/>
+                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" Margin="0,5,0,4" ToolTip="{Binding Name}" FontSize="12"/>
+                    <TextBlock Text="{Binding Detail}" Style="{StaticResource Soft}" FontSize="11" TextWrapping="Wrap"/>
+                  </StackPanel>
+                </Grid>
+              </DataTemplate></ListBox.ItemTemplate>
+          </ListBox><TextBlock x:Name="NoPages" Text="添加文件后可拖动排序" Style="{StaticResource Soft}" TextWrapping="Wrap" HorizontalAlignment="Center" IsHitTestVisible="False"/></Grid>
+        </DockPanel>
+      </Border>
+      <GridSplitter Grid.Column="1" Width="10" HorizontalAlignment="Center" Background="Transparent" ResizeBehavior="PreviousAndNext"/>
+      <Border Grid.Column="2" Style="{StaticResource Pane}" Background="#2589A9CD" Padding="9">
+        <Grid>
+          <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+          <Border x:Name="Tools" Style="{StaticResource Pane}" Padding="7,6" CornerRadius="15">
+            <WrapPanel VerticalAlignment="Center">
+              <Button x:Name="Undo" Content="撤销" Padding="8,4"/><Button x:Name="Redo" Content="重做" Padding="8,4"/>
+              <Button x:Name="Left" Content="左转" Padding="8,4"/><Button x:Name="Right" Content="右转" Padding="8,4"/>
+              <Button x:Name="Crop" Content="裁剪" Padding="8,4"/><Button x:Name="Duplicate" Content="复制" Padding="8,4"/><Button x:Name="Delete" Content="删除" Padding="8,4"/>
+              <StackPanel Orientation="Horizontal" Margin="5,0,2,0">
+                <TextBlock Text="A4" Style="{StaticResource Soft}" Margin="3,0,4,0"/>
+                <Button x:Name="Auto" Content="自动" Padding="8,4"/><Button x:Name="Portrait" Content="纵向" Padding="8,4"/><Button x:Name="Wide" Content="横向" Padding="8,4"/>
+                <Button x:Name="Margin" Content="边距" Padding="8,4"/>
+              </StackPanel>
+              <CheckBox x:Name="Keep" Foreground="{DynamicResource Ink}" Content="保留 PDF 原尺寸" Margin="7,0,0,0" VerticalAlignment="Center" FontSize="12"/>
+            </WrapPanel>
+          </Border>
+          <Grid Grid.Row="1" x:Name="Canvas" Margin="4,6">
+            <ScrollViewer x:Name="Scroller" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" PanningMode="Both" Focusable="False">
+              <Grid Margin="14"><Border x:Name="Paper" Background="White" VerticalAlignment="Center" HorizontalAlignment="Center" Visibility="Collapsed">
+                <Border.Effect><DropShadowEffect BlurRadius="18" ShadowDepth="4" Opacity=".15" Color="#112D4C"/></Border.Effect>
+                <Image x:Name="Preview" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
+              </Border></Grid>
+            </ScrollViewer>
+            <Border x:Name="Empty" HorizontalAlignment="Center" VerticalAlignment="Center" Style="{StaticResource Pane}" Padding="48,32" CornerRadius="26">
+              <StackPanel HorizontalAlignment="Center">
+                <Grid Width="94" Height="82" Margin="0,0,0,15">
+                  <Border Width="55" Height="70" Background="#7090BFF9" BorderBrush="#85FFFFFF" BorderThickness="1" CornerRadius="10" RenderTransformOrigin=".5,.7" Margin="-19,1,0,0"><Border.RenderTransform><RotateTransform Angle="-13"/></Border.RenderTransform></Border>
+                  <Border Width="55" Height="70" Background="#EEFFFFFF" BorderBrush="#E5F2FF" BorderThickness="1" CornerRadius="10" Margin="11,0,0,0" RenderTransformOrigin=".5,.65"><Border.RenderTransform><RotateTransform Angle="8"/></Border.RenderTransform>
+                    <StackPanel Margin="9,15,9,0"><Border Height="5" CornerRadius="2" Background="#3488E9"/><Border Height="4" CornerRadius="2" Background="#BCDAF8" Margin="0,8,0,0"/><Border Height="4" CornerRadius="2" Background="#BCDAF8" Margin="0,6,10,0"/></StackPanel>
+                  </Border>
+                </Grid>
+                <TextBlock FontSize="21" FontWeight="SemiBold" HorizontalAlignment="Center" Text="把图片或 PDF 拖到这里"/>
+                <TextBlock Style="{StaticResource Soft}" Text="合并、裁剪、压缩，所有处理都在本机完成" HorizontalAlignment="Center" Margin="0,9,0,24"/>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"><Button x:Name="OpenHere" Content="选择文件" Style="{StaticResource MainButton}"/><Button x:Name="PasteHere" Content="粘贴图片   Ctrl+V"/></StackPanel>
+              </StackPanel>
+            </Border>
+          </Grid>
+          <Border x:Name="Footer" Grid.Row="2" Style="{StaticResource Pane}" Padding="6,5" CornerRadius="14">
+            <DockPanel LastChildFill="False">
+              <StackPanel DockPanel.Dock="Left" Orientation="Horizontal"><Button x:Name="Prev" Content="‹" FontSize="19" Padding="10,1"/><TextBox x:Name="Jump" Width="45" HorizontalContentAlignment="Center"/><TextBlock x:Name="Total" Style="{StaticResource Soft}" Margin="5,0,2,0"/><Button x:Name="Next" Content="›" FontSize="19" Padding="10,1"/></StackPanel>
+              <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                <Button x:Name="Minus" Content="−" Padding="10,2" FontSize="17"/><TextBlock x:Name="Scale" Text="适合窗口" Style="{StaticResource Soft}" MinWidth="54" TextAlignment="Center"/>
+                <Button x:Name="Plus" Content="+" Padding="10,2" FontSize="17"/><Button x:Name="Fit" Content="适合窗口" Padding="9,3"/><Button x:Name="FitWidth" Content="适合宽度" Padding="9,3"/>
+              </StackPanel>
+            </DockPanel>
+          </Border>
+        </Grid>
+      </Border>
+    </Grid>
+    <Grid Grid.Row="2" Margin="6,9,6,1"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+      <TextBlock x:Name="Status" Text="离线就绪  ·  文件仅在本机处理" Style="{StaticResource Soft}" TextTrimming="CharacterEllipsis"/>
+      <TextBlock Grid.Column="1" Text="jason-vr3   ·   AI 辅助开发" Style="{StaticResource Soft}" FontSize="11" Margin="12,0,0,0"/>
+    </Grid>
+    <Border x:Name="Busy" Grid.RowSpan="3" Background="#55182742" Visibility="Collapsed" CornerRadius="19">
+      <Border Style="{StaticResource Pane}" Width="350" VerticalAlignment="Center" Padding="26,24">
+        <StackPanel><TextBlock x:Name="BusyText" Text="正在处理" FontSize="15" TextWrapping="Wrap"/><ProgressBar x:Name="Progress" Height="7" Maximum="1" Margin="0,18,0,15" Foreground="#2681E8"/><Button x:Name="Cancel" Content="取消" HorizontalAlignment="Right"/></StackPanel>
+      </Border>
+    </Border>
+  </Grid>
+</Window>

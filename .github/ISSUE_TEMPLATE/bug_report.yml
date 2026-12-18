@@ -8,8 +8,9 @@ body:
   - type: input
     id: version
     attributes:
-      label: 软件与 Windows 版本
-      placeholder: "PaperDesk v1.0，Windows 11 x64"
+      label: 版本与运行环境
+      description: "请写明 Desktop、Native 或 Web 及具体版本。网页版请注明浏览器、设备和部署方式。"
+      placeholder: "例如 Native v3.0-beta，Windows 11 x64"
     validations:
       required: true
   - type: textarea

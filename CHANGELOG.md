@@ -1,5 +1,15 @@
 # 更新记录
 
+## 2026-12-18 · 三个独立版本
+
+同一[发布页](https://github.com/jason-vr3/PaperDesk/releases/tag/2026.12.18)同时提供 Windows 的两种实现和浏览器版。三个版本可以独立使用，均保留 Beta 标识。
+
+- **[Desktop v2.0-beta.2](v2-desktop/)**　Windows x64 免安装，支持 PDF 和图片裁剪、按目标大小压缩、结果预览和启动诊断。紧凑工具栏适配常见缩放比例和窄窗口。
+- **[Native v3.0-beta](v3-native/)**　采用 C# 和 WPF，支持 PDF 预览、图片裁剪、按页插入、混排和压缩，解压后无需 Qt 即可使用。
+- **[Web v4.0-beta](v4-web/)**　提供电脑与移动布局、浏览器本地处理、公开站离线缓存和密码站配置。附 [Cloudflare Pages、Workers、VPS / Nginx、Docker 和 NAS 部署指南](v4-web/DEPLOY.md)。
+
+根目录提供版本选择、使用截图和下载入口。[v1.1 代码](v1-legacy/)保留，原发布链接与历史标签不变。详见[验证范围](VALIDATION.md)。
+
 ## v1.1 — 2026-11-13
 
 - A4 纸张改为每页独立设置，默认根据图片或 PDF 的可见方向自动适配；正方形默认纵向。
