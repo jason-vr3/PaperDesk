@@ -3,25 +3,25 @@
 </p>
 <h1 align="center">轻页 PaperDesk</h1>
 <p align="center"><strong>把截图、照片和 PDF 整理成一份可以直接打印或发送的文件。</strong></p>
-<p align="center">Windows 免安装 · 电脑与手机浏览器 · 文档在本机处理</p>
+<p align="center">Windows · Web · 本地处理</p>
 <p align="center">
   <a href="https://github.com/jason-vr3/PaperDesk/releases/tag/2026.12.18">全部下载</a> ·
-  <a href="v4-web/DEPLOY.md">Web 部署指南</a> ·
-  <a href="CHANGELOG.md">更新记录</a> ·
-  <a href="https://github.com/jason-vr3/PaperDesk/issues">反馈问题</a>
+  <a href="v4-web/DEPLOY.md">部署指南</a> ·
+  <a href="CHANGELOG.md">更新</a> ·
+  <a href="https://github.com/jason-vr3/PaperDesk/issues">反馈</a>
 </p>
 
 ## 选哪个版本？
 
-三个版本可以独立使用。**日常 Windows 办公先选 v3**，需要裁剪 PDF 页面或处理 WebP 图片时选 v2，想用手机或给团队搭建网站时选 v4。
+**日常 Windows 办公推荐 v3**。点版本名查看截图，点右侧链接下载。
 
-| 版本 | 适合的场景 | 直接下载 |
-| --- | --- | --- |
-| [v2 桌面版](#desktop) | Windows x64，裁剪 PDF 和图片，预览压缩结果 | [免安装包 · 41.7 MB][desktop] |
-| [v3 原生版](#native) | Windows x64，轻量离线办公，无需 Qt | [免安装包 · 7.6 MB][native] |
-| [v4 网页版](#web) | 手机、平板、电脑，公开分享或密码访问 | [公开站 · 10 MB][public] / [部署套件 · 25 MB][deploy] |
+| 版本与用途 | 下载 |
+| --- | --- |
+| **[v2 桌面版](#desktop)** · Windows x64<br>裁剪 PDF 和图片，预览压缩效果，支持 WebP | [免安装][desktop]<br>41.7&nbsp;MB |
+| **[v3 原生版](#native)** · Windows x64<br>轻量离线办公，支持图片裁剪，无需 Qt | [免安装][native]<br>7.6&nbsp;MB |
+| **[v4 网页版](#web)** · 电脑与手机<br>适合自建网站，可公开分享或设置访问密码 | [公开站][public]<br>[部署包][deploy] |
 
-Windows 用户请**完整解压**后运行，保留同目录的文件。Web 用户可直接查看[部署步骤](v4-web/DEPLOY.md)。本次发布保留各版本的 Beta 标识，文件大小按十进制取近似值。
+Windows 版请**完整解压**后运行，保留同目录的文件。Web 版请查看[部署步骤](v4-web/DEPLOY.md)。三个版本均为 Beta。
 
 ## 三个版本都能做什么？
 
@@ -56,7 +56,7 @@ Windows 用户请**完整解压**后运行，保留同目录的文件。Web 用�
 
 **v4.0-beta**　部署后用浏览器打开，点「用示例体验」即可试用。手机上可以选照片、双指缩放和调整页序。文档处理在浏览器中完成，服务器只需提供网页资源和可选的访问认证。
 
-[公开站 ZIP][public] · [完整部署套件][deploy] · [部署指南](v4-web/DEPLOY.md) · [使用说明与源码](v4-web/)
+[公开站 ZIP · 10 MB][public] · [完整部署套件 · 25 MB][deploy] · [部署指南](v4-web/DEPLOY.md) · [使用说明与源码](v4-web/)
 
 ![网页版在电脑浏览器中预览项目进度简报](docs/screenshots/web.png)
 
@@ -82,11 +82,11 @@ Windows 用户请**完整解压**后运行，保留同目录的文件。Web 用�
 
 [本次发布][release]提供三份独立源码和 [SHA-256 校验清单][checksums]。在 Windows PowerShell 里运行 `Get-FileHash .\文件名.zip -Algorithm SHA256`，将结果与清单中的同名条目比较。
 
-| 项目 | 开发环境 | 对应源码 | 验证记录 |
-| --- | --- | --- | --- |
-| [Desktop](v2-desktop/) | Python · PyQt5 · PyMuPDF | [v2.0-beta.2 ZIP][source2] | [界面与缩放](v2-desktop/VALIDATION.md) |
-| [Native](v3-native/) | C# · WPF · PDFium · iTextSharp | [v3.0-beta ZIP][source3] | [原生窗口与导出](v3-native/VALIDATION.md) |
-| [Web](v4-web/) | JavaScript · WebAssembly · MuPDF.js | [v4.0-beta ZIP][source4] | [浏览器与部署](v4-web/VALIDATION.md) |
+| 项目与开发环境 | 源码与验证记录 |
+| --- | --- |
+| **[Desktop](v2-desktop/)**<br>Python · PyQt5 · PyMuPDF | [v2.0-beta.2 ZIP][source2]<br>[界面与缩放](v2-desktop/VALIDATION.md) |
+| **[Native](v3-native/)**<br>C# · WPF · PDFium · iTextSharp | [v3.0-beta ZIP][source3]<br>[原生窗口与导出](v3-native/VALIDATION.md) |
+| **[Web](v4-web/)**<br>JavaScript · WebAssembly · MuPDF.js | [v4.0-beta ZIP][source4]<br>[浏览器与部署](v4-web/VALIDATION.md) |
 
 旧版仍可下载 [v1.1](https://github.com/jason-vr3/PaperDesk/releases/tag/v1.1) 和 [v1.0](https://github.com/jason-vr3/PaperDesk/releases/tag/v1.0)。[v1 源码](v1-legacy/)已归档。
 
