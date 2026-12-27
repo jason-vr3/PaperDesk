@@ -23,8 +23,8 @@ from PyQt5.QtWidgets import (
     QWidget,
 )
 
-from .core import parse_pages, pdf
-from .jobs import work
+from .core import parse_pages, pdf, rotate_crop
+from .jobs import OFFICE, SMALL, work
 
 
 def label(text, name="quiet"):
@@ -203,8 +203,8 @@ class ExportDialog(QDialog):
         self.kind.addItems(
             [
                 "无损优化",
-                "办公质量 · 150 DPI",
-                "小文件 · 100 DPI",
+                f"办公质量 · {OFFICE[0]} DPI",
+                f"小文件 · {SMALL[0]} DPI",
                 "自定义图片质量",
                 "按目标体积压缩",
             ]
@@ -213,11 +213,11 @@ class ExportDialog(QDialog):
         form.addRow("文件质量", self.kind)
         self.dpi = NumberBox()
         self.dpi.setRange(60, 600)
-        self.dpi.setValue(150)
+        self.dpi.setValue(OFFICE[0])
         self.dpi.setSuffix(" DPI")
         self.quality = NumberBox()
         self.quality.setRange(25, 100)
-        self.quality.setValue(85)
+        self.quality.setValue(OFFICE[1])
         self.quality.setSuffix(" %")
         self.target = DecimalBox()
         self.target.setRange(0.1, 4096)
@@ -250,15 +250,16 @@ class ExportDialog(QDialog):
             field.setVisible(visible)
             self.form.labelForField(field).setVisible(visible)
         if idx in (1, 2):
-            self.dpi.setValue(150 if idx == 1 else 100)
-            self.quality.setValue(85 if idx == 1 else 70)
+            dpi, quality = OFFICE if idx == 1 else SMALL
+            self.dpi.setValue(dpi)
+            self.quality.setValue(quality)
         self.help.setText(
             [
                 "保留图像质量，清理重复对象。已优化过的 PDF 可能不会进一步缩小。",
-                "适合普通办公和打印。重新压缩内嵌图片，保留原有文字与矢量内容。",
-                "适合发送和屏幕阅读。请检查印章、小字或细线是否清晰。",
+                f"适合普通办公和打印。图片质量 {OFFICE[1]}，保留原有文字与矢量内容。",
+                f"适合发送和屏幕阅读。图片质量 {SMALL[1]}，请检查印章、小字或细线。",
                 "按所选分辨率与质量优化内嵌图片。较低的数值可能损失细节。",
-                "尝试多组图片参数，达到目标后停止。无法达到时会展示最小结果供选择。",
+                "试算接近目标的清晰度。无法达到时会展示尝试中最小的结果。",
             ][idx]
         )
         if self.isVisible():
@@ -290,9 +291,9 @@ class ExportDialog(QDialog):
 
 
 def to_pixmap(p):
-    return QPixmap.fromImage(
-        QImage(p.samples, p.width, p.height, p.stride, QImage.Format_RGB888).copy()
-    )
+    # Borrow MuPDF's RGB buffer only until Qt owns the converted pixels.
+    image = QImage(p.samples_mv, p.width, p.height, p.stride, QImage.Format_RGB888)
+    return QPixmap.fromImage(image.convertToFormat(QImage.Format_RGB32))
 
 
 class ResultDialog(QDialog):
@@ -472,9 +473,16 @@ class CropDialog(QDialog):
         row.addWidget(reset)
         layout.addLayout(row)
         page = library.source(item)[item.number]
-        z = min(1600 / page.rect.width, 1300 / page.rect.height)
-        pix = to_pixmap(page.get_pixmap(matrix=pdf.Matrix(z, z), alpha=False))
-        self.canvas = CropCanvas(pix, item.crop)
+        # page.rect and get_pixmap already account for the PDF's own /Rotate.
+        # Only the additional rotation requested in the editor is applied here.
+        self.rotation = item.rotation
+        w, h = page.rect.width, page.rect.height
+        if self.rotation % 180:
+            w, h = h, w
+        z = min(1600 / w, 1300 / h)
+        matrix = pdf.Matrix(z, z).prerotate(self.rotation)
+        pix = to_pixmap(page.get_pixmap(matrix=matrix, alpha=False))
+        self.canvas = CropCanvas(pix, rotate_crop(item.crop, self.rotation))
         layout.addWidget(self.canvas, 1)
         ratios.currentIndexChanged.connect(
             lambda i: self.canvas.apply_ratio([0, 210 / 297, 297 / 210, 1, 4 / 3, 16 / 9][i])
@@ -487,12 +495,10 @@ class CropDialog(QDialog):
 
         reset.clicked.connect(restore)
         layout.addWidget(
-            label("在原始方向上裁剪，再应用页面旋转。裁剪仅改变可见范围，不能用于遮盖敏感信息。")
+            label("按当前方向裁剪。裁剪仅改变可见范围，不能用于遮盖敏感信息。")
         )
         controls(self, layout, "应用裁剪")
 
     def value(self):
         c = self.canvas.crop
-        return tuple(
-            round(max(0.0, min(1.0, v)), 7) for v in (c.left(), c.top(), c.right(), c.bottom())
-        )
+        return rotate_crop((c.left(), c.top(), c.right(), c.bottom()), -self.rotation)

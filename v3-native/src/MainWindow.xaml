@@ -61,7 +61,7 @@
       <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
         <Image x:Name="Logo" Width="42" Height="42" Margin="0,0,10,0" RenderOptions.BitmapScalingMode="HighQuality"/>
         <StackPanel><TextBlock FontSize="19" FontWeight="Bold">轻页 <Run FontSize="15">PaperDesk</Run></TextBlock>
-        <TextBlock Style="{StaticResource Soft}" FontSize="11">Native  ·  v3.0 beta</TextBlock></StackPanel>
+        <TextBlock Style="{StaticResource Soft}" FontSize="11">Native  ·  v3.0 beta.2</TextBlock></StackPanel>
       </StackPanel>
       <TextBlock x:Name="DocTitle" Grid.Column="1" Style="{StaticResource Soft}" FontSize="13" TextTrimming="CharacterEllipsis" Margin="16,0" HorizontalAlignment="Center"/>
       <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">

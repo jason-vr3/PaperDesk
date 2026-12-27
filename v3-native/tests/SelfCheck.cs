@@ -143,6 +143,24 @@ namespace PaperDesk
             Dispatcher.PushFrame(frame);
         }
 
+        static void WaitForWorkspace(Window win)
+        {
+            var list = (ListBox)win.FindName("Pages");
+            var preview = (Image)win.FindName("Preview");
+            var timer = Stopwatch.StartNew();
+            while (timer.ElapsedMilliseconds < 15000)
+            {
+                Pump(120);
+                var shown = list.Items.Cast<Tile>().Where(t => list.ItemContainerGenerator.ContainerFromIndex(t.Position) != null).ToList();
+                if (preview.Source != null && shown.Count > 0 && shown.All(t => t.Thumbnail != null))
+                {
+                    Pump(100);
+                    return;
+                }
+            }
+            throw new TimeoutException("Failed to render all visible thumbnails");
+        }
+
         static void Capture(Window win, string path)
         {
             win.UpdateLayout();
@@ -153,6 +171,105 @@ namespace PaperDesk
             enc.Frames.Add(BitmapFrame.Create(image));
             using (var f = File.Create(path))
                 enc.Save(f);
+        }
+
+        static D.Color Pixel(BitmapSource image, int x, int y)
+        {
+            var src = image.Format == PixelFormats.Bgra32 ? image : new FormatConvertedBitmap(image, PixelFormats.Bgra32, null, 0);
+            var data = new byte[4];
+            src.CopyPixels(new Int32Rect(x, y, 1, 1), data, 4, 0);
+            return D.Color.FromArgb(data[3], data[2], data[1], data[0]);
+        }
+
+        static bool IsRed(D.Color color)
+        {
+            return color.R > 185 && color.G < 110 && color.B < 110;
+        }
+
+        static bool Near(D.RectangleF x, D.RectangleF y)
+        {
+            return Math.Abs(x.X - y.X) < .00001 && Math.Abs(x.Y - y.Y) < .00001 &&
+                   Math.Abs(x.Width - y.Width) < .00001 && Math.Abs(x.Height - y.Height) < .00001;
+        }
+
+        static void CheckCrops(string dir, List<Sheet> pages)
+        {
+            var ct = CancellationToken.None;
+            Sheet photo;
+            using (var ms = new MemoryStream())
+            using (var bitmap = new D.Bitmap(470, 675))
+            {
+                using (var g = D.Graphics.FromImage(bitmap))
+                {
+                    g.Clear(D.Color.SteelBlue);
+                    g.FillRectangle(D.Brushes.Red, 14, 9, 16, 18);
+                }
+                bitmap.SetResolution(72, 72);
+                bitmap.Save(ms, D.Imaging.ImageFormat.Png);
+                photo = Office.Load(null, ms.ToArray(), "test.png", null, ct).Single();
+            }
+            using (var bitmap = Office.CropBitmap(photo, true))
+                Check(IsRed(bitmap.GetPixel(22, 18)) && !IsRed(bitmap.GetPixel(44, 36)), "source pixels independent of screen and image DPI");
+            var variants = new List<Sheet>();
+            // Third PDF page has a nonzero CropBox origin. Second has /Rotate 90.
+            foreach (var source in new[] { photo, pages[2], pages[1] })
+            {
+                for (int turn = 0; turn < 4; turn++)
+                {
+                    var p = source.Copy(true);
+                    p.Rotate(turn);
+                    int total = (turn + (source == pages[1] ? 1 : 0)) % 4;
+                    bool left = total == 0 || total == 3, top = total == 0 || total == 1;
+                    var view = new D.RectangleF(left ? .01f : .69f, top ? .005f : .595f, .30f, .40f);
+                    p.Crop = Sheet.TurnBox(view, -p.Turn);
+                    var previous = p.Crop;
+                    var full = Render.CropView(p, 700);
+                    int mx = source == pages[1] ? 32 : 22, my = source == pages[1] ? 28 : 18;
+                    if ((total & 1) != 0) { int tmp = mx; mx = my; my = tmp; }
+                    if (source != pages[1] && p.Source.Pdf)
+                    {
+                        mx = (int)Math.Round(mx * 700.0 / 675.0);
+                        my = (int)Math.Round(my * 700.0 / 675.0);
+                    }
+                    if (!left) mx = full.PixelWidth - mx;
+                    if (!top) my = full.PixelHeight - my;
+                    Check(Near(p.ViewCrop, view) && IsRed(Pixel(full, mx, my)),
+                          "reopen crop in rotated orientation " + source.Source.Name + "/" + p.Number + " at " + turn * 90);
+                    p.Rotate(-1);
+                    p.Rotate(1);
+                    Check(p.Crop == previous && Near(p.ViewCrop, view), "rotation preserves original crop coordinates");
+                    p.Margin = 10;
+                    p.Direction = PaperMode.Portrait;
+                    variants.Add(p);
+                }
+            }
+
+            foreach (bool keep in new[] { true, false })
+            {
+                string path = Path.Combine(dir, keep ? "cropped-original.pdf" : "cropped-a4.pdf");
+                Exporter.Save(path, variants, keep, new Profile(), ct, (a, b) => { });
+                var result = Office.Load(path, null, null, null, ct);
+                for (int i = 0; i < variants.Count; i++)
+                {
+                    var sheet = variants[i];
+                    var box = sheet.Placement(keep);
+                    var size = sheet.Paper(keep);
+                    var a = Render.SheetView(sheet, keep, 720);
+                    var b = Render.SheetView(result[i], true, 720);
+                    var c = sheet.ViewCrop;
+                    bool original = i >= 8;
+                    int turn = (sheet.Turn + (original ? 1 : 0)) % 4;
+                    double x = original ? 32.0 / 500 : 22.0 / 470;
+                    double y = original ? 28.0 / 700 : 18.0 / 675;
+                    if ((turn & 1) != 0) { double tmp = x; x = y; y = tmp; }
+                    if (turn == 1 || turn == 2) x = 1 - x;
+                    if (turn >= 2) y = 1 - y;
+                    int px = (int)((box.X + (x - c.X) / c.Width * box.Width) / size.Width * a.PixelWidth);
+                    int py = (int)((box.Y + (y - c.Y) / c.Height * box.Height) / size.Height * a.PixelHeight);
+                    bool margins = sheet.IsOriginal(keep) || (Pixel(a, 4, 4).ToArgb() == D.Color.White.ToArgb() && Pixel(b, 4, 4).ToArgb() == D.Color.White.ToArgb());
+                    Check(margins && IsRed(Pixel(a, px, py)) && IsRed(Pixel(b, px, py)), "cropped preview and exported marker " + i + " keep=" + keep);
+                }
+            }
         }
 
         public static int Run(string dir)
@@ -218,9 +335,15 @@ namespace PaperDesk
                 Sheets = pages.Concat(new[] { image }).ToList()
             };
             desk.Commit(original, new[] { 0 });
-            Pump(800);
+            WaitForWorkspace(win);
             Capture(win, Path.Combine(dir, "workspace.png"));
-            Check(((Image)win.FindName("Preview")).Source != null, "asynchronous initial preview");
+            var initialPreview = ((Image)win.FindName("Preview")).Source;
+            Check(initialPreview != null, "asynchronous initial preview");
+            desk.Refresh();
+            Pump(220);
+            Check(((Image)win.FindName("Preview")).Source == initialPreview, "same preview reuses current bitmap");
+            Check(desk.Button("Crop").IsEnabled, "single PDF selection enables crop");
+            CheckCrops(dir, pages);
             desk.Import(new[] { "粘贴图片.png" }, false, pattern);
             var wait = Stopwatch.StartNew();
             while (((Border)win.FindName("Busy")).Visibility == Visibility.Visible && wait.ElapsedMilliseconds < 10000)
@@ -231,7 +354,7 @@ namespace PaperDesk
             desk.Button("Right").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Check(desk.Doc.Sheets.Last().Turn == 0, "toolbar rotates clockwise");
             desk.Theme(2);
-            Pump(380);
+            WaitForWorkspace(win);
             Capture(win, Path.Combine(dir, "dark.png"));
             desk.Theme(1);
             desk.Commit(original, new[] { 0 });
@@ -266,16 +389,37 @@ namespace PaperDesk
             }
 
             var smaller = Path.Combine(dir, "compressed.pdf");
-            long compressed = Exporter.Save(smaller, group, false, new Profile(100, 70), ct, silent);
-            Check(compressed < length, "image and embedded PDF compression: " + length + " to " + compressed);
+            long office = Exporter.Save(Path.Combine(dir, "office.pdf"), group, false, Profile.OfficeQuality, ct, silent);
+            long compressed = Exporter.Save(smaller, group, false, Profile.SmallFile, ct, silent);
+            Check(compressed < office * .80 && office < length, "mixed PDF original/office/small: " + length + "/" + office + "/" + compressed);
             using (var r = new PdfReader(smaller))
             {
                 Check(PdfTextExtractor.GetTextFromPage(r, 2).Contains("Searchable"), "compressed PDF retains text");
             }
 
             var large = Path.Combine(dir, "large.pdf");
-            long opt = Exporter.Save(large, pages, false, new Profile(100, 70), ct, silent);
-            Check(opt < pdf.Length * .55, "existing PDF without added images shrinks to " + opt);
+            long pdfOffice = Exporter.Save(Path.Combine(dir, "pdf-office.pdf"), pages, false, Profile.OfficeQuality, ct, silent);
+            long opt = Exporter.Save(large, pages, false, Profile.SmallFile, ct, silent);
+            Check(opt < pdfOffice * .80 && pdfOffice < pdf.Length * .55, "existing PDF input/office/small: " + pdf.Length + "/" + pdfOffice + "/" + opt);
+            // The same embedded image must retain enough pixels for the larger copy.
+            var enlarged = pages[1].Copy(true);
+            enlarged.Crop = new D.RectangleF(.1f, .1f, .5f, .5f);
+            string sharedPath = Path.Combine(dir, "shared.pdf");
+            Exporter.Save(sharedPath, new List<Sheet> { pages[1], enlarged }, false, Profile.SmallFile, ct, silent);
+            using (var r = new PdfReader(sharedPath))
+            {
+                var widths = Enumerable.Range(1, r.XrefSize - 1).Select(index => r.GetPdfObject(index) as PRStream)
+                    .Where(stream => stream != null && PdfName.IMAGE.Equals(stream.GetAsName(PdfName.SUBTYPE)))
+                    .Select(stream => stream.GetAsNumber(PdfName.WIDTH).IntValue).ToArray();
+                Check(widths.Length == 1 && widths[0] >= 1100 && widths[0] < 1120, "shared image retains largest visible scale");
+            }
+            var nested = Office.Load(path, null, null, null, ct);
+            long nestedSmall = Exporter.Save(Path.Combine(dir, "nested.pdf"), nested, true, Profile.SmallFile, ct, silent);
+            Check(nestedSmall < length * .15, "compressed images inside imported PDF forms");
+            int passes = 0;
+            var plain = new List<Sheet> { pages[0] };
+            Exporter.Save(Path.Combine(dir, "plain.pdf"), plain, true, new Profile(0, 85, 1), ct, (a, b) => passes++);
+            Check(passes == 2, "text-only target compression skips redundant passes");
             long target = Exporter.Save(Path.Combine(dir, "target.pdf"), pages, false, new Profile(0, 85, 400000), ct, silent);
             Check(target <= 400000, "target size when attainable");
             string orig = Path.Combine(dir, "original-size.pdf");
@@ -327,8 +471,18 @@ namespace PaperDesk
             desk.Commit(new Project { Sheets = stress }, new[] { 0 });
             win.Width = 820;
             win.Height = 580;
-            Pump(400);
+            WaitForWorkspace(win);
             Capture(win, Path.Combine(dir, "compact.png"));
+            var tiles = ((ListBox)win.FindName("Pages")).Items.Cast<Tile>().ToArray();
+            for (int i = 0; i < 110; i += 4)
+            {
+                desk.Select(i);
+                Pump(85);
+            }
+            WaitForWorkspace(win);
+            int retained = tiles.Count(x => x.Thumbnail != null);
+            Check(desk.CachedThumbnails > 0 && desk.CachedThumbnails <= 48 && retained > 0 && retained < 24 && tiles[108].Thumbnail != null,
+                  "bounded thumbnails after scrolling: cache " + desk.CachedThumbnails + ", realized " + retained);
             var audit = new PanelDialog(win, "测试对话框", "完成");
             audit.Note("检查主题资源和选择框");
             audit.Choices("", new[] { "原始清晰度", "办公质量" }, 1);

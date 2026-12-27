@@ -7,6 +7,7 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using iTextSharp.text.pdf;
+using Parser = iTextSharp.text.pdf.parser;
 using PdfImageObject = iTextSharp.text.pdf.parser.PdfImageObject;
 using TextDoc = iTextSharp.text.Document;
 using PageBox = iTextSharp.text.Rectangle;
@@ -17,8 +18,10 @@ namespace PaperDesk
 {
     internal sealed class Profile
     {
-        public int Dpi, Quality;
-        public long Target;
+        public static readonly Profile OfficeQuality = new Profile(150, 80);
+        public static readonly Profile SmallFile = new Profile(80, 50);
+        public readonly int Dpi, Quality;
+        public readonly long Target;
         public Profile(int dpi = 0, int quality = 85, long target = 0)
         {
             Dpi = dpi;
@@ -35,19 +38,13 @@ namespace PaperDesk
             }
 
             yield return new Profile();
-            foreach (int pair in new[]
-            {
-                20090,
-                15085,
-                12880,
-                10070,
-                8560,
-                7250,
-                6040
-            }
-
-            )
-                yield return new Profile(pair / 100, pair % 100);
+            yield return new Profile(200, 90);
+            yield return OfficeQuality;
+            yield return new Profile(128, 72);
+            yield return new Profile(100, 62);
+            yield return SmallFile;
+            yield return new Profile(60, 40);
+            yield return new Profile(50, 32);
         }
     }
 
@@ -92,15 +89,12 @@ namespace PaperDesk
 
         // Rewrite only simple 8-bit RGB or grayscale image streams. Disallow masks, custom decoding
         // and complex color spaces. Text, vectors and form XObjects are left in native PDF form.
-        static void Compress(PdfReader reader, Profile profile, CancellationToken cancellation)
+        static void Compress(PdfReader reader, Profile profile, Dictionary<int, double> usage, CancellationToken cancellation)
         {
-            if (profile.Dpi <= 0)
-                return;
-            int max = (int)Math.Ceiling(profile.Dpi * 297 / 25.4);
-            for (int i = 1; i < reader.XrefSize; i++)
+            foreach (var item in usage)
             {
                 cancellation.ThrowIfCancellationRequested();
-                var stream = reader.GetPdfObject(i) as PRStream;
+                var stream = reader.GetPdfObject(item.Key) as PRStream;
                 if (stream == null || !PdfName.IMAGE.Equals(stream.GetAsName(PdfName.SUBTYPE)))
                     continue;
                 if (stream.Get(PdfName.MASK) != null || stream.Get(PdfName.SMASK) != null || stream.Get(PdfName.DECODE) != null || stream.Get(PdfName.IMAGEMASK) != null)
@@ -115,6 +109,9 @@ namespace PaperDesk
                     continue;
                 int w = stream.GetAsNumber(PdfName.WIDTH).IntValue, h = stream.GetAsNumber(PdfName.HEIGHT).IntValue;
                 if (w < 1 || h < 1 || (long)w * h > 80000000 || Math.Max(w, h) < 256)
+                    continue;
+                int max = (int)Math.Ceiling(Math.Min(Math.Max(w, h), item.Value * profile.Dpi / 72.0));
+                if (max <= 0)
                     continue;
                 try
                 {
@@ -180,11 +177,18 @@ namespace PaperDesk
             var imported = writer.GetImportedPage(reader, p.Number);
             float x = crop.Left - media.Left, y = crop.Bottom - media.Bottom, w = crop.Width, h = crop.Height;
             int angle = (reader.GetPageRotation(p.Number) / 90 + p.Turn) % 4;
-            float sx = box.Width / ((angle & 1) == 0 ? w : h), sy = box.Height / ((angle & 1) == 0 ? h : w);
             canvas.SaveState();
             canvas.Rectangle(box.X, box.Y, box.Width, box.Height);
             canvas.Clip();
             canvas.NewPath();
+            // The view uses a top-left origin. Expand the full, rotated PDF below the
+            // visible box in bottom-left PDF coordinates, retaining text and vectors.
+            var c = p.ViewCrop;
+            box.Width /= c.Width;
+            box.Height /= c.Height;
+            box.X -= c.X * box.Width;
+            box.Y -= (1 - c.Bottom) * box.Height;
+            float sx = box.Width / ((angle & 1) == 0 ? w : h), sy = box.Height / ((angle & 1) == 0 ? h : w);
             switch (angle)
             {
                 case 0:
@@ -204,7 +208,100 @@ namespace PaperDesk
             canvas.RestoreState();
         }
 
-        static void Write(string file, List<Sheet> pages, bool keep, Profile profile, CancellationToken cancel, Action<int, int> progress)
+        // Measure each image in the final output instead of assuming all images cover
+        // a full A4 page. This catches small high-resolution attachments, while a shared
+        // image is sized for its largest placement, including magnified crop regions.
+        sealed class ImageUsage : Parser.IRenderListener, Parser.IXObjectDoHandler
+        {
+            readonly Dictionary<int, double> sizes = new Dictionary<int, double>();
+            readonly CancellationToken token;
+            readonly Parser.PdfContentStreamProcessor processor;
+            readonly Parser.IXObjectDoHandler form;
+            readonly PdfReader reader;
+            int depth;
+            double sx, sy;
+
+            internal ImageUsage(PdfReader input, CancellationToken cancel)
+            {
+                reader = input;
+                token = cancel;
+                processor = new Parser.PdfContentStreamProcessor(this);
+                form = processor.RegisterXObjectDoHandler(PdfName.FORM, this);
+            }
+
+            public void BeginTextBlock() { }
+            public void EndTextBlock() { }
+            public void RenderText(Parser.TextRenderInfo info) { }
+
+            // Limit nested forms during this optional analysis, including cyclic PDFs.
+            public void HandleXObject(Parser.PdfContentStreamProcessor p, PdfStream stream, PdfIndirectReference id)
+            {
+                HandleXObject(p, stream, id, null);
+            }
+            public void HandleXObject(Parser.PdfContentStreamProcessor p, PdfStream stream, PdfIndirectReference id, System.Collections.ICollection tags)
+            {
+                token.ThrowIfCancellationRequested();
+                if (depth >= 32)
+                    throw new InvalidDataException("PDF 嵌套层级过深。");
+                depth++;
+                try { form.HandleXObject(p, stream, id, tags); }
+                finally { depth--; }
+            }
+
+            public void RenderImage(Parser.ImageRenderInfo info)
+            {
+                token.ThrowIfCancellationRequested();
+                var reference = info.GetRef();
+                if (reference == null)
+                    return; // Inline images cannot be safely rewritten as streams.
+                var stream = reader.GetPdfObject(reference.Number) as PRStream;
+                if (stream == null)
+                    return;
+                var width = stream.GetAsNumber(PdfName.WIDTH);
+                var height = stream.GetAsNumber(PdfName.HEIGHT);
+                if (width == null || height == null || width.IntValue <= 0 || height.IntValue <= 0)
+                    return;
+                var m = info.GetImageCTM();
+                double a = m[Parser.Matrix.I11] * sx, b = m[Parser.Matrix.I12] * sy;
+                double c = m[Parser.Matrix.I21] * sx, d = m[Parser.Matrix.I22] * sy;
+                double perPixel = Math.Max(Math.Sqrt(a * a + b * b) / width.IntValue,
+                                           Math.Sqrt(c * c + d * d) / height.IntValue);
+                double points = perPixel * Math.Max(width.IntValue, height.IntValue);
+                double previous;
+                if (points > 0 && !Double.IsInfinity(points) && (!sizes.TryGetValue(reference.Number, out previous) || points > previous))
+                    sizes[reference.Number] = points;
+            }
+
+            internal Dictionary<int, double> Measure(IEnumerable<Sheet> pages, bool keep)
+            {
+                try
+                {
+                    foreach (var page in pages)
+                    {
+                        token.ThrowIfCancellationRequested();
+                        var place = page.Placement(keep);
+                        var crop = page.ViewCrop;
+                        var source = reader.GetCropBox(page.Number);
+                        bool rotated = ((reader.GetPageRotation(page.Number) / 90 + page.Turn) & 1) != 0;
+                        sx = (rotated ? place.Height / crop.Height : place.Width / crop.Width) / source.Width;
+                        sy = (rotated ? place.Width / crop.Width : place.Height / crop.Height) / source.Height;
+                        processor.Reset();
+                        processor.ProcessContent(reader.GetPageContent(page.Number), reader.GetPageResources(page.Number));
+                    }
+                }
+                catch (OperationCanceledException) { throw; }
+                catch (OutOfMemoryException) { throw; }
+                catch (Exception)
+                {
+                    // Incomplete usage information could blur a larger placement. Keep
+                    // this source intact if its graphics operators were not understood.
+                    sizes.Clear();
+                }
+                return sizes;
+            }
+        }
+
+        static void Write(string file, List<Sheet> pages, bool keep, Profile profile, Dictionary<Source, Dictionary<int, double>> measured, CancellationToken cancel, Action<int, int> progress)
         {
             var readers = new Dictionary<Source, PdfReader>();
             var imageCache = new Dictionary<string, PdfImage>();
@@ -217,7 +314,7 @@ namespace PaperDesk
                     writer.SetFullCompression();
                     writer.CompressionLevel = 9;
                     writer.CloseStream = false;
-                    doc.AddCreator("PaperDesk Native v3.0-beta / jason-vr3");
+                    doc.AddCreator("PaperDesk Native v3.0-beta.2 / jason-vr3");
                     doc.Open();
                     int done = 0;
                     foreach (var p in pages)
@@ -235,7 +332,16 @@ namespace PaperDesk
                             {
                                 reader = new PdfReader(p.Source.Bytes);
                                 readers.Add(p.Source, reader);
-                                Compress(reader, profile, cancel);
+                                if (profile.Dpi > 0)
+                                {
+                                    Dictionary<int, double> usage;
+                                    if (!measured.TryGetValue(p.Source, out usage))
+                                    {
+                                        usage = new ImageUsage(reader, cancel).Measure(pages.Where(x => x.Source == p.Source), keep);
+                                        measured.Add(p.Source, usage);
+                                    }
+                                    Compress(reader, profile, usage, cancel);
+                                }
                             }
 
                             PutPdf(canvas, writer, reader, p, place);
@@ -280,6 +386,7 @@ namespace PaperDesk
             try
             {
                 var tries = profile.Attempts().ToArray();
+                var measured = new Dictionary<Source, Dictionary<int, double>>();
                 for (int i = 0; i < tries.Length; i++)
                 {
                     cancel.ThrowIfCancellationRequested();
@@ -288,7 +395,7 @@ namespace PaperDesk
                     temps.Add(temp);
                     try
                     {
-                        Write(temp, pages, keep, attempt, cancel, delegate (int n, int count)
+                        Write(temp, pages, keep, attempt, measured, cancel, delegate (int n, int count)
                         {
                             progress((tries.Length > 1 ? "第 " + (i + 1) + " 轮 · " : "") + "导出 " + n + " / " + count + " 页", (i + n / (double)count) / tries.Length);
                         });
@@ -311,6 +418,9 @@ namespace PaperDesk
                     else
                         File.Delete(temp);
                     if (profile.Target == 0 || size <= profile.Target)
+                        break;
+                    // Text/vector documents produce the same result at every DPI.
+                    if (attempt.Dpi > 0 && pages.All(p => p.Source.Pdf) && measured.Values.All(x => x.Count == 0))
                         break;
                 }
 

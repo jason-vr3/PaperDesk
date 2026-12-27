@@ -50,6 +50,28 @@ namespace PaperDesk
             Turn = (Turn + step + 4) % 4;
         }
 
+        // Crop coordinates belong to the upright source (EXIF or intrinsic PDF rotation
+        // already applied). The dialog, preview and PDF clip use the current view.
+        public static RectangleF TurnBox(RectangleF box, int step)
+        {
+            switch (step & 3)
+            {
+                case 1: return new RectangleF(Math.Max(0, 1 - box.Bottom), box.X, box.Height, box.Width);
+                case 2: return new RectangleF(Math.Max(0, 1 - box.Right), Math.Max(0, 1 - box.Bottom), box.Width, box.Height);
+                case 3: return new RectangleF(box.Y, Math.Max(0, 1 - box.Right), box.Height, box.Width);
+                default: return box;
+            }
+        }
+
+        public RectangleF ViewCrop { get { return TurnBox(Crop, Turn); } }
+
+        public Sheet FullPage()
+        {
+            var page = Copy();
+            page.Crop = new RectangleF(0, 0, 1, 1);
+            return page;
+        }
+
         public double NaturalWidth
         {
             get
@@ -171,41 +193,72 @@ namespace PaperDesk
             ".tiff",
             ".gif"
         };
-        public static Bitmap ReadImage(byte[] bytes)
+        static int Orientation(Image im)
+        {
+            if ((long)im.Width * im.Height > 100000000L)
+                throw new InvalidDataException("图片过大，请先缩小至一亿像素以内。");
+            if (!im.PropertyIdList.Contains(0x112))
+                return 1;
+            var bytes = im.GetPropertyItem(0x112).Value;
+            return bytes != null && bytes.Length > 0 && bytes[0] >= 1 && bytes[0] <= 8 ? bytes[0] : 1;
+        }
+
+        static void ReadImage(byte[] bytes, Action<Image> process)
         {
             using (var ms = new MemoryStream(bytes, false))
             using (var im = Image.FromStream(ms, true, true))
             {
-                if ((long)im.Width * im.Height > 100000000L)
-                    throw new InvalidDataException("图片过大，请先缩小至一亿像素以内。");
-                if (im.PropertyIdList.Contains(0x112))
-                {
-                    int o = im.GetPropertyItem(0x112).Value[0];
-                    var turns = new[]
-                    {
-                        0,
-                        0,
-                        4,
-                        2,
-                        6,
-                        5,
-                        1,
-                        7,
-                        3
-                    };
-                    if (o > 1 && o < 9)
-                        im.RotateFlip((RotateFlipType)turns[o]);
-                }
+                int orientation = Orientation(im);
+                if (orientation > 1)
+                    im.RotateFlip((RotateFlipType)new[] { 0, 0, 4, 2, 6, 5, 1, 7, 3 }[orientation]);
+                process(im);
+            }
+        }
 
-                var bmp = new Bitmap(im.Width, im.Height, PixelFormat.Format24bppRgb);
+        static Bitmap CopyRgb(Image im, Sheet p)
+        {
+            var c = p.Crop;
+            int x = Math.Min(im.Width - 1, Math.Max(0, (int)Math.Round(c.X * im.Width)));
+            int y = Math.Min(im.Height - 1, Math.Max(0, (int)Math.Round(c.Y * im.Height)));
+            int w = Math.Min(im.Width - x, Math.Max(1, (int)Math.Round(c.Width * im.Width)));
+            int h = Math.Min(im.Height - y, Math.Max(1, (int)Math.Round(c.Height * im.Height)));
+            var bmp = new Bitmap(w, h, PixelFormat.Format24bppRgb);
+            try
+            {
                 using (var g = Graphics.FromImage(bmp))
                 {
                     g.Clear(Color.White);
-                    g.DrawImageUnscaled(im, 0, 0);
+                    // Explicit source and destination pixels avoid DrawImageUnscaled's
+                    // physical-DPI conversion on high-DPI desktops and camera files.
+                    g.DrawImage(im, new Rectangle(0, 0, w, h), x, y, w, h, GraphicsUnit.Pixel);
                 }
-
                 return bmp;
             }
+            catch
+            {
+                bmp.Dispose();
+                throw;
+            }
+        }
+
+        public static void DrawImage(Sheet p, Graphics g, Rectangle rect)
+        {
+            ReadImage(p.Source.Bytes, im =>
+            {
+                // Fully opaque images do not need another full-size RGB backing store.
+                if (p.Turn == 0 && p.Crop == new RectangleF(0, 0, 1, 1) &&
+                    (im.PixelFormat == PixelFormat.Format24bppRgb || im.PixelFormat == PixelFormat.Format32bppRgb))
+                {
+                    g.DrawImage(im, rect);
+                    return;
+                }
+                using (var bmp = CopyRgb(im, p))
+                {
+                    if (p.Turn != 0)
+                        bmp.RotateFlip((RotateFlipType)p.Turn);
+                    g.DrawImage(bmp, rect);
+                }
+            });
         }
 
         public static List<Sheet> Load(string path, byte[] bytes, string name, byte[] password, CancellationToken cancel)
@@ -222,8 +275,15 @@ namespace PaperDesk
             s.Pdf = String.Equals(Path.GetExtension(s.Name), ".pdf", StringComparison.OrdinalIgnoreCase);
             if (!s.Pdf)
             {
-                using (var bmp = ReadImage(bytes))
-                    result.Add(new Sheet { Source = s, Number = 1, Width = bmp.Width, Height = bmp.Height });
+                // Validate the image and orientation without building a second full-size
+                // RGB bitmap solely to read dimensions. Rendering still flattens transparency.
+                using (var input = new MemoryStream(bytes, false))
+                using (var im = Image.FromStream(input, true, true))
+                {
+                    bool swap = Orientation(im) >= 5;
+                    result.Add(new Sheet { Source = s, Number = 1,
+                        Width = swap ? im.Height : im.Width, Height = swap ? im.Width : im.Height });
+                }
             }
             else
             {
@@ -274,17 +334,19 @@ namespace PaperDesk
 
         public static Bitmap CropBitmap(Sheet p, bool rotated)
         {
-            using (var full = ReadImage(p.Source.Bytes))
+            Bitmap bmp = null;
+            try
             {
-                var c = p.Crop;
-                int x = Math.Min(full.Width - 1, Math.Max(0, (int)Math.Round(c.X * full.Width)));
-                int y = Math.Min(full.Height - 1, Math.Max(0, (int)Math.Round(c.Y * full.Height)));
-                int w = Math.Min(full.Width - x, Math.Max(1, (int)Math.Round(c.Width * full.Width)));
-                int h = Math.Min(full.Height - y, Math.Max(1, (int)Math.Round(c.Height * full.Height)));
-                var bmp = full.Clone(new Rectangle(x, y, w, h), PixelFormat.Format24bppRgb);
+                ReadImage(p.Source.Bytes, im => bmp = CopyRgb(im, p));
                 if (rotated && p.Turn != 0)
                     bmp.RotateFlip((RotateFlipType)p.Turn);
                 return bmp;
+            }
+            catch
+            {
+                if (bmp != null)
+                    bmp.Dispose();
+                throw;
             }
         }
     }

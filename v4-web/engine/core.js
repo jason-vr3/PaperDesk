@@ -142,8 +142,8 @@ export async function inspect(source) {
   }
 }
 
-function drawImage(image, width, height, crop) {
-  const pix = new mu.Pixmap(RGB, [0, 0, width, height], false);
+function drawImage(image, width, height, crop, space = RGB) {
+  const pix = new mu.Pixmap(space, [0, 0, width, height], false);
   const dev = new mu.DrawDevice(mu.Matrix.identity, pix);
   try {
     pix.clear(255);
@@ -159,11 +159,12 @@ function drawImage(image, width, height, crop) {
 
 const whole = { x: 0, y: 0, w: 1, h: 1 };
 
-async function imageBytes(source, crop, width, height, jpeg = null) {
+async function imageBytes(source, crop, width, height, jpeg = null, transfer = false) {
   const bitmap = await bitmapFor(source.file);
   if (bitmap) {
+    let canvas;
     try {
-      const canvas = new OffscreenCanvas(width, height);
+      canvas = new OffscreenCanvas(width, height);
       const context = canvas.getContext("2d", { alpha: false });
       if (!context) throw new Error("浏览器图片处理内存不足，请减少图片尺寸。");
       context.fillStyle = "white";
@@ -171,6 +172,9 @@ async function imageBytes(source, crop, width, height, jpeg = null) {
       context.imageSmoothingQuality = "high";
       context.drawImage(bitmap, bitmap.width * crop.x, bitmap.height * crop.y,
         bitmap.width * crop.w, bitmap.height * crop.h, 0, 0, width, height);
+      if (transfer && canvas.transferToImageBitmap) {
+        try { return canvas.transferToImageBitmap(); } catch { /* use the PNG fallback */ }
+      }
       let blob = await canvas.convertToBlob(jpeg === null
         ? { type: "image/png" } : { type: "image/jpeg", quality: jpeg / 100 });
       // A flat screenshot can be smaller (and clearer) as a lossless PNG.
@@ -179,7 +183,7 @@ async function imageBytes(source, crop, width, height, jpeg = null) {
         if (png.size < blob.size) blob = png;
       }
       return new Uint8Array(await blob.arrayBuffer());
-    } finally { bitmap.close(); }
+    } finally { bitmap.close(); if (canvas) canvas.width = canvas.height = 1; }
   }
   return withImage(source, image => {
     const pix = drawImage(image, width, height, crop);
@@ -188,20 +192,40 @@ async function imageBytes(source, crop, width, height, jpeg = null) {
   });
 }
 
-export async function preview({ source, size, index, maxSide }) {
+// The app can transfer a bitmap from the worker instead of encoding and
+// decoding a full PNG. Keep the Blob path for API callers and older browsers.
+function opaqueBitmap(pix) {
+  const width = pix.getWidth(), height = pix.getHeight(), stride = pix.getStride();
+  const rgb = pix.getPixels(), data = new ImageData(width, height);
+  const rgba = data.data;
+  for (let y = 0, dest = 0; y < height; y++) {
+    for (let x = 0, src = y * stride; x < width; x++) {
+      rgba[dest++] = rgb[src++]; rgba[dest++] = rgb[src++];
+      rgba[dest++] = rgb[src++]; rgba[dest++] = 255;
+    }
+  }
+  return createImageBitmap(data);
+}
+
+export async function preview({ source, size, index, maxSide, transfer = false }) {
   const limit = clamp(Number(maxSide) || 1400, 16, 4600);
   if (!size) throw new Error("预览页码超出范围。");
   const scale = limit / Math.max(size.width, size.height);
   if (source.isImage) {
     const w = Math.max(1, Math.round(size.width * Math.min(1, scale)));
     const h = Math.max(1, Math.round(size.height * Math.min(1, scale)));
-    return new Blob([await imageBytes(source, whole, w, h)], { type: "image/png" });
+    const result = await imageBytes(source, whole, w, h, null, transfer);
+    return result instanceof Uint8Array ? new Blob([result], { type: "image/png" }) : result;
   }
   const doc = await previewDocument(source);
   const page = doc.loadPage(index);
   let pix;
   try {
     pix = page.toPixmap(mu.Matrix.scale(scale, scale), RGB, false, true);
+    if (transfer && typeof createImageBitmap === "function" && typeof ImageData === "function" &&
+        pix.getNumberOfComponents() === 3) {
+      try { return await opaqueBitmap(pix); } catch { /* fall back to PNG */ }
+    }
     return new Blob([pix.asPNG()], { type: "image/png" });
   } finally {
     pix?.destroy();
@@ -318,8 +342,9 @@ function collectImageUsage(doc, pages) {
 // Only change the image stream, never turn the complete PDF page into a bitmap.
 // Leave stencils, transparency, 1-bit scans, spot colours, and tiny assets alone.
 function optimizeImages(doc, setting, standalone, pdfIndices, onProgress) {
-  if (!pdfIndices.length) return;
+  if (!pdfIndices.length) return false;
   const usage = collectImageUsage(doc, pdfIndices);
+  let eligible = false;
   const n = doc.countObjects();
   for (let i = 1; i < n; i++) {
     if (standalone.has(i)) continue;
@@ -334,6 +359,7 @@ function optimizeImages(doc, setting, standalone, pdfIndices, onProgress) {
         (color.isArray() && color.get(0).asName() === "ICCBased" &&
           [1, 3].includes(color.get(1, "N").asNumber()));
       if (ref.get("ImageMask").asBoolean() || !ref.get("SMask").isNull() ||
+          ref.get("SMaskInData").asNumber() || !ref.get("Decode").isNull() ||
           !ref.get("Mask").isNull() || ref.get("BitsPerComponent").asNumber() !== 8 ||
           !standard) continue;
       const length = ref.get("Length").asNumber();
@@ -342,16 +368,20 @@ function optimizeImages(doc, setting, standalone, pdfIndices, onProgress) {
       const draw = usage.get(image.pointer);
       const width = image.getWidth(), height = image.getHeight();
       if (!draw || !width || !height) continue;
+      eligible = true;
       const factor = Math.min(1, Math.max(draw[0] / width, draw[1] / height) * setting.dpi / 72);
       const w = Math.max(1, Math.round(width * factor)), h = Math.max(1, Math.round(height * factor));
       if (w * h > 40_000_000) continue;
-      pix = drawImage(image, w, h, whole);
+      // An 8-bit gray scan needs one channel, not three. Keep ICC inputs
+      // on the RGB conversion path and never discard color from a color scan.
+      const gray = color.asName() === "DeviceGray";
+      pix = drawImage(image, w, h, whole, gray ? mu.ColorSpace.DeviceGray : RGB);
       const jpeg = pix.asJPEG(setting.jpeg);
       if (jpeg.length >= length) continue;
       const buffer = new mu.Buffer(jpeg);
       try {
         ref.writeObject({ Type: "XObject", Subtype: "Image", Filter: "DCTDecode",
-          ColorSpace: "DeviceRGB", BitsPerComponent: 8, Width: w, Height: h });
+          ColorSpace: gray ? "DeviceGray" : "DeviceRGB", BitsPerComponent: 8, Width: w, Height: h });
         ref.writeRawStream(buffer);
       } finally { buffer.destroy(); }
     } finally {
@@ -361,6 +391,7 @@ function optimizeImages(doc, setting, standalone, pdfIndices, onProgress) {
     }
     onProgress(i / n);
   }
+  return eligible;
 }
 
 async function compose(inputs, pages, options, setting, progress) {
@@ -398,15 +429,16 @@ async function compose(inputs, pages, options, setting, progress) {
         "正在整理第 " + (i + 1) + " / " + pages.length + " 页");
       if (i % 8 === 7) mu.shrinkStore(35);
     }
+    let hasImages = standalone.size > 0;
     if (setting) {
       progress(0.66, "正在优化 PDF 中的图片");
-      optimizeImages(out, setting, standalone, pdfIndices,
-        fraction => progress(0.66 + fraction * 0.25, "正在压缩内嵌图片"));
+      hasImages = optimizeImages(out, setting, standalone, pdfIndices,
+        fraction => progress(0.66 + fraction * 0.25, "正在压缩内嵌图片")) || hasImages;
     }
     progress(0.93, "正在生成 PDF");
-    out.setMetaData("info:Creator", "PaperDesk Web v4.0-beta / jason-vr3");
+    out.setMetaData("info:Creator", "PaperDesk Web v4.0-beta.2 / jason-vr3");
     const saved = out.saveToBuffer("compress,compress-images,compress-fonts,garbage=deduplicate");
-    try { return new Blob([saved.asUint8Array()], { type: "application/pdf" }); }
+    try { return { file: new Blob([saved.asUint8Array()], { type: "application/pdf" }), hasImages }; }
     finally { saved.destroy(); }
   } finally {
     for (const id of active.keys()) closeSource(id);
@@ -419,23 +451,33 @@ async function compose(inputs, pages, options, setting, progress) {
 export async function exportDocument({ inputs, pages, options = {} }, onProgress = () => {}) {
   if (!pages.length) throw new Error("请先选择需要导出的页面。");
   const modes = {
-    lossless: [null], original: [null], office: [{ dpi: 150, jpeg: 85 }],
-    small: [{ dpi: 100, jpeg: 70 }],
+    lossless: [null], original: [null], office: [{ dpi: 150, jpeg: 80 }],
+    small: [{ dpi: 80, jpeg: 50 }],
     custom: [{ dpi: clamp(Math.round(Number(options.dpi) || 150), 36, 600),
       jpeg: clamp(Math.round(Number(options.jpeg) || 85), 10, 100) }],
-    target: [null, { dpi: 180, jpeg: 88 }, { dpi: 150, jpeg: 82 },
-      { dpi: 115, jpeg: 72 }, { dpi: 90, jpeg: 60 }, { dpi: 72, jpeg: 48 }, { dpi: 54, jpeg: 35 }]
+    target: [null, { dpi: 180, jpeg: 88 }, { dpi: 150, jpeg: 80 },
+      { dpi: 115, jpeg: 72 }, { dpi: 90, jpeg: 60 }, { dpi: 80, jpeg: 50 }, { dpi: 54, jpeg: 35 }]
   };
   const attempts = modes[options.quality] || modes.lossless;
-  let best = null;
-  for (let round = 0; round < attempts.length; round++) {
+  // Try the lossless master first. Then bisect the quality ladder, always
+  // using the source, never the JPEG from a previous round. Sizes may tie
+  // or be non-monotonic, so only keep results that were actually measured.
+  const rounds = 1 + Math.ceil(Math.log2(attempts.length));
+  let best = null, low = 1, high = attempts.length - 1;
+  for (let round = 0; round === 0 || low <= high; round++) {
+    const index = round === 0 ? 0 : Math.floor((low + high) / 2);
     const progress = (ratio, text) => {
       const label = attempts.length > 1 ? "第 " + (round + 1) + " 轮 · " : "";
-      onProgress((round + ratio) / attempts.length, label + text);
+      onProgress((round + ratio) / rounds, label + text);
     };
-    const file = await compose(inputs, pages, options, attempts[round], progress);
-    if (!best || file.size < best.size) best = file;
-    if (best.size <= options.targetBytes) break;
+    const { file, hasImages } = await compose(inputs, pages, options, attempts[index], progress);
+    const fits = file.size <= options.targetBytes;
+    if (fits || !best || file.size < best.size) best = file;
+    if (round === 0) {
+      if (fits) break;
+    } else if (!hasImages) break;
+    else if (fits) high = index - 1;
+    else low = index + 1;
   }
   onProgress(1, "已完成");
   return best;

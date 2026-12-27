@@ -56,6 +56,17 @@ export async function runTests() {
   const first = await engine.renderPage(doc.id, 0, 400);
   box(await createImageBitmap(first), 240, 400, 1.1);
   await save("preview.png", first);
+  const direct = await engine.renderBitmap(doc.id, 0, 400);
+  const decoded = await createImageBitmap(first);
+  const pixels = input => {
+    const canvas = new OffscreenCanvas(input.width, input.height);
+    const ctx = canvas.getContext("2d");
+    ctx.drawImage(input, 0, 0);
+    return ctx.getImageData(0, 0, input.width, input.height).data;
+  };
+  const before = pixels(decoded), after = pixels(direct);
+  assert(before.length === after.length && before.every((v, i) => v === after[i]), "Preview pixels changed");
+  direct.close(); decoded.close();
 
   const canvas = new OffscreenCanvas(500, 300);
   const ctx = canvas.getContext("2d");
@@ -73,6 +84,13 @@ export async function runTests() {
   const rotatedPhoto = await engine.addSource(new File([jpeg.slice(0, 2), exif, jpeg.slice(2)], "手机.jpg", {type: "image/jpeg"}));
   box(rotatedPhoto.pages[0], 300, 500);
   box(await createImageBitmap(await engine.renderPage(rotatedPhoto.id, 0, 100)), 60, 100);
+  for (const input of [photo, rotatedPhoto]) {
+    const direct = await engine.renderBitmap(input.id, 0, 250);
+    const png = await createImageBitmap(await engine.renderPage(input.id, 0, 250));
+    const left = pixels(direct), right = pixels(png);
+    assert(left.length === right.length && left.every((v,i) => v === right[i]), "Image preview mismatch");
+    direct.close(); png.close();
+  }
   const item = (src, index = 0, extra = {}) => ({ sourceId: src.id, index, ...extra });
   const crop = { x: 0, y: 0, w: .5, h: .5 };
   const mixed = [item(doc), item(opened, 0, { rotation: 90 }), item(doc, 1),
@@ -167,7 +185,7 @@ export async function runTests() {
   for (const quality of ["lossless", "office", "small", "custom", "target"]) {
     const progress = [];
     const optim = await engine.exportPDF([item(id), item(id, 1, { rotation: 90 })],
-      { preserve: true, quality, dpi: 90, jpeg: 50, targetBytes: 200000 }, n => progress.push(n));
+      { preserve: true, quality, dpi: 72, jpeg: 35, targetBytes: 200000 }, n => progress.push(n));
     sizes[quality] = optim.size;
     console.log("Compression", quality, optim.size);
     assert(progress.at(-1) === 1 && progress.every((n, i) => n >= (progress[i-1] || 0)), "Invalid progress");
@@ -180,7 +198,19 @@ export async function runTests() {
   }
   assert(sizes.small < sizes.office && sizes.office < sizes.lossless / 2, "Scanned PDF compression ineffective");
   assert(sizes.custom < sizes.small && sizes.target < 200000, "Failed target/custom compression");
-  const oversize = await engine.exportPDF([item(doc)], { quality: "target", targetBytes: 1 });
+  const tightRounds = new Set();
+  const tiny = await engine.exportPDF([item(id), item(id, 1, { rotation: 90 })],
+    { preserve: true, quality: "target", targetBytes: 1 }, (_, label) => {
+      if (label.startsWith("第 ")) tightRounds.add(label.split(" · ")[0]);
+    });
+  assert(tightRounds.size <= 4 && tiny.size < sizes.small, "Target search did not reach the smallest preset");
+  const exact = await engine.exportPDF([item(id), item(id, 1, { rotation: 90 })],
+    { preserve: true, quality: "target", targetBytes: sizes.office });
+  assert(exact.size === sizes.office, "Target search missed the exact office size");
+  const rounds = new Set();
+  const oversize = await engine.exportPDF([item(doc)], { quality: "target", targetBytes: 1 },
+    (_, label) => { if (label.startsWith("第 ")) rounds.add(label.split(" · ")[0]); });
+  assert(rounds.size === 2, "Repeated unnecessary compression for a text/vector page");
   assert(oversize.size > 1 && textAt(new mu.PDFDocument(await oversize.arrayBuffer()), 0).includes("Searchable"),
     "Unattainable target should still return a valid PDF");
   for (const bad of [{ crop: { x: .5, y: .5, w: 1, h: 1 } }, { rotation: 30 }, { index: 5 }]) {

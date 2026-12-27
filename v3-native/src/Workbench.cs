@@ -68,6 +68,8 @@ namespace PaperDesk
         };
         readonly Dictionary<string, BitmapSource> cache = new Dictionary<string, BitmapSource>();
         readonly Queue<string> cacheOrder = new Queue<string>();
+        readonly HashSet<Tile> visibleTiles = new HashSet<Tile>();
+        string previewKey;
         readonly SemaphoreSlim renderGate = new SemaphoreSlim(1, 1);
         CancellationTokenSource jobs, thumbJobs;
         int revision;
@@ -160,7 +162,7 @@ namespace PaperDesk
             Wire("Redo", () => History(true), "Ctrl+Shift+Z");
             Wire("Left", () => Rotate(-1), "逆时针 90°  ·  Ctrl+L");
             Wire("Right", () => Rotate(1), "顺时针 90°  ·  Ctrl+R");
-            Wire("Crop", Crop, "裁剪一张图片");
+            Wire("Crop", Crop, "按当前方向裁剪图片或 PDF 页面");
             Wire("Duplicate", Duplicate, "Ctrl+D");
             Wire("Delete", Delete, "Delete");
             Wire("Up", () => Move(-1), "Alt+↑");
@@ -237,7 +239,7 @@ namespace PaperDesk
             list.ContextMenu = new ContextMenu();
             list.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler((s, e) =>
             {
-                if (e.VerticalChange != 0 && !changing)
+                if ((e.VerticalChange != 0 || e.ViewportHeightChange != 0) && !changing)
                     Thumbs();
             }));
             Get<TextBox>("Jump").KeyDown += (s, e) =>
@@ -402,14 +404,15 @@ namespace PaperDesk
             changing = true;
             try
             {
+                if (thumbJobs != null)
+                    thumbJobs.Cancel();
+                visibleTiles.Clear();
                 keep.IsChecked = Doc.Keep;
                 var all = new List<Tile>();
                 int i = 0;
                 foreach (var p in Doc.Sheets)
                 {
-                    BitmapSource initial;
-                    cache.TryGetValue(p.CacheId(Doc.Keep), out initial);
-                    all.Add(new Tile { Position = i++, Sheet = p, Detail = p.Summary(Doc.Keep), Thumbnail = initial });
+                    all.Add(new Tile { Position = i++, Sheet = p, Detail = p.Summary(Doc.Keep) });
                 }
 
                 list.ItemsSource = all;
@@ -449,7 +452,10 @@ namespace PaperDesk
                 Fullscreen();
             Get<Border>("Tools").Visibility = !full && (n > 0 || undo.Count > 0 || redo.Count > 0) ? Visibility.Visible : Visibility.Collapsed;
             if (!any)
+            {
                 preview.Source = null;
+                previewKey = null;
+            }
             foreach (string id in new[]
             {
                 "Left",
@@ -470,7 +476,7 @@ namespace PaperDesk
             Button("Next").IsEnabled = i >= 0 && i < n - 1;
             Button("Undo").IsEnabled = undo.Count > 0;
             Button("Redo").IsEnabled = redo.Count > 0;
-            Button("Crop").IsEnabled = ids.Length == 1 && !Doc.Sheets[ids[0]].Source.Pdf;
+            Button("Crop").IsEnabled = ids.Length == 1;
             Button("Export").IsEnabled = n > 0;
             Button("Compress").IsEnabled = true;
             var eligible = ids.Select(j => Doc.Sheets[j]).Where(p => !p.IsOriginal(Doc.Keep)).ToArray();
@@ -535,6 +541,14 @@ namespace PaperDesk
             double w = size.Width * scale, h = size.Height * scale;
             int pixels = (int)Math.Min(3700, Math.Max(80, Math.Max(w, h) * 1.5));
             Text("Scale").Text = Math.Round(scale * 75) + "%";
+            var key = p.CacheId(original) + "/" + pixels;
+            if (previewKey == key && preview.Source != null)
+            {
+                preview.Width = w;
+                preview.Height = h;
+                Thumbs();
+                return;
+            }
             try
             {
                 await renderGate.WaitAsync();
@@ -555,6 +569,7 @@ namespace PaperDesk
                 preview.Width = w;
                 preview.Height = h;
                 preview.Source = image;
+                previewKey = key;
             }
             catch (Exception e)
             {
@@ -569,6 +584,25 @@ namespace PaperDesk
                 Thumbs();
         }
 
+        // Walk only WPF's realized containers, not every page for each scroll event.
+        static IEnumerable<Tile> Realized(DependencyObject parent)
+        {
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+            {
+                var child = VisualTreeHelper.GetChild(parent, i);
+                var row = child as ListBoxItem;
+                if (row != null)
+                {
+                    var item = row.Content as Tile;
+                    if (item != null)
+                        yield return item;
+                }
+                else
+                    foreach (var tile in Realized(child))
+                        yield return tile;
+            }
+        }
+
         async void Thumbs()
         {
             if (closing || Doc.Sheets.Count == 0)
@@ -578,8 +612,14 @@ namespace PaperDesk
             thumbJobs = new CancellationTokenSource();
             var token = thumbJobs.Token;
             bool original = Doc.Keep;
-            var items = list.Items.Cast<Tile>().Where(x => x.Thumbnail == null && list.ItemContainerGenerator.ContainerFromIndex(x.Position) != null).Take(24).ToArray();
-            foreach (var item in items)
+            var items = Realized(list).ToArray();
+            // Offscreen tiles used to keep every previously viewed bitmap alive,
+            // even after eviction from the thumbnail cache.
+            foreach (var old in visibleTiles.Except(items))
+                old.Ready(null);
+            visibleTiles.Clear();
+            visibleTiles.UnionWith(items);
+            foreach (var item in items.Where(x => x.Thumbnail == null))
             {
                 if (token.IsCancellationRequested || closing)
                     return;
@@ -605,7 +645,7 @@ namespace PaperDesk
                             return;
                         cache[key] = bmp;
                         cacheOrder.Enqueue(key);
-                        while (cacheOrder.Count > 100)
+                        while (cacheOrder.Count > 48)
                             cache.Remove(cacheOrder.Dequeue());
                     }
 
@@ -621,6 +661,8 @@ namespace PaperDesk
                 }
             }
         }
+
+        internal int CachedThumbnails { get { return cache.Count; } }
 
         void Fullscreen()
         {

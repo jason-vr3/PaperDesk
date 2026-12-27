@@ -30,7 +30,7 @@ function sourceFiles(){
     'deploy/compose.private.yaml','deploy/compose.yaml','deploy/headers.txt','deploy/private-worker.mjs','deploy/bootstrap.conf','deploy/proxy-https.conf',
     'deploy/private.toml','deploy/public.toml','deploy/site.conf','deploy/site.private.conf',
     'tools/serve.cjs','tools/serve.py','tools/archive.cjs','tools/build.cjs','tools/build-list.cjs','tools/icons.cjs','tools/icons-png.cjs',
-    'tools/check.cjs','tools/fixtures.py','tools/integration.cjs','tools/screens.cjs','tools/test-worker.mjs','tools/verify-nginx.cjs'
+    'tools/check.cjs','tools/rotated-crops.cjs','tools/preview-cost.cjs','tools/fixtures.py','tools/integration.cjs','tools/screens.cjs','tools/test-worker.mjs','tools/verify-nginx.cjs'
   ];
   return pinned.sort().map(s=>[s,s])
 }
@@ -40,7 +40,7 @@ if(require.main===module){
   const build=require('node:child_process').execFileSync;
   for(const flags of [[],['--private']])build(process.execPath,['tools/build.cjs',...flags],{stdio:'inherit'});
   fs.mkdirSync('release',{recursive:true});
-  const title='release/PaperDesk-Web-v4.0-beta-';
+  const title='release/PaperDesk-Web-v4.0-beta.2-';
   const publicFiles=require('./build-list.cjs').published.map(f=>[f,'dist/'+f]);
   pack(title+'public.zip',publicFiles);
   const secrets=/(\.key$|\.env|\.htpasswd|^\.wrangler|\.pem|\.dev\.vars)/;

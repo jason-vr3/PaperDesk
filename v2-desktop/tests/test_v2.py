@@ -109,7 +109,7 @@ class DesktopTests(unittest.TestCase):
         self.assertTrue(d.keep_pdf.isChecked())
         d.accept()
         self.assertEqual(d.indices, [1])
-        self.assertEqual(d.settings[:3], ("office", 150, 85))
+        self.assertEqual(d.settings[:3], ("office", 150, 80))
         normal = ExportDialog(self.w, 3, [1])
         self.assertFalse(normal.keep_pdf.isChecked())
         normal.scope.setCurrentIndex(2)

@@ -156,14 +156,16 @@ namespace PaperDesk
             return d.Show();
         }
 
-        public static bool Crop(Window owner, Sheet sheet, out D.RectangleF result)
+        public static bool Crop(Window owner, Sheet sheet, BitmapSource image, out D.RectangleF result)
         {
-            var d = new PanelDialog(owner, "裁剪图片", "应用裁剪", (int)Math.Min(700, Math.Max(500, owner.ActualWidth - 40)));
+            var d = new PanelDialog(owner, sheet.Source.Pdf ? "裁剪 PDF 页面" : "裁剪图片", "应用裁剪", (int)Math.Min(700, Math.Max(500, owner.ActualWidth - 40)));
             var choice = d.Choices("", new[] { "自由比例", "A4 纵向", "A4 横向", "1 : 1", "4 : 3", "16 : 9" }, 0);
-            d.Note("在原图上拖动框选，拖动框内移动，拖动四角调整大小。");
+            d.Note("按当前方向框选，拖动框内移动，拖动四角调整大小。" +
+                (sheet.Source.Pdf ? " PDF 裁剪仅改变显示范围，不能用于脱敏。" : ""));
             double maxW = d.Win.Width - 64, maxH = Math.Min(420, Math.Max(190, SystemParameters.WorkArea.Height - 315));
-            double s = Math.Min(maxW / sheet.Width, maxH / sheet.Height);
-            double w = sheet.Width * s, h = sheet.Height * s;
+            var full = sheet.FullPage();
+            double s = Math.Min(maxW / full.DisplayWidth, maxH / full.DisplayHeight);
+            double w = full.DisplayWidth * s, h = full.DisplayHeight * s;
             var canvas = new Canvas
             {
                 Width = w,
@@ -173,8 +175,9 @@ namespace PaperDesk
                 Cursor = Cursors.Cross,
                 HorizontalAlignment = HorizontalAlignment.Center
             };
-            using (var bmp = Office.ReadImage(sheet.Source.Bytes))
-                canvas.Children.Add(new Image { Source = Render.Freeze(bmp), Width = w, Height = h });
+            var picture = new Image { Source = image, Width = w, Height = h, Stretch = Stretch.Fill };
+            RenderOptions.SetBitmapScalingMode(picture, BitmapScalingMode.HighQuality);
+            canvas.Children.Add(picture);
             var overlay = new System.Windows.Shapes.Path
             {
                 Fill = new SolidColorBrush(Color.FromArgb(112, 10, 25, 46)),
@@ -206,7 +209,7 @@ namespace PaperDesk
             }
 
             d.Panel.Children.Add(canvas);
-            var crop = sheet.Crop;
+            var crop = sheet.ViewCrop;
             Rect rect = new Rect(crop.X * w, crop.Y * h, crop.Width * w, crop.Height * h);
             Action update = () =>
             {
@@ -240,7 +243,7 @@ namespace PaperDesk
                 update();
             };
             Point start = new Point(), anchor = new Point();
-            Rect original = rect;
+            Rect original = rect, originalSelection = rect;
             bool moving = false;
             canvas.MouseLeftButtonDown += (a, b) =>
             {
@@ -286,7 +289,7 @@ namespace PaperDesk
             canvas.MouseLeftButtonUp += (a, b) => canvas.ReleaseMouseCapture();
             var reset = new Button
             {
-                Content = "恢复完整原图",
+                Content = sheet.Source.Pdf ? "恢复完整页面" : "恢复完整原图",
                 HorizontalAlignment = HorizontalAlignment.Left,
                 Margin = new Thickness(0, 10, 0, 0)
             };
@@ -299,7 +302,8 @@ namespace PaperDesk
             d.Panel.Children.Add(reset);
             update();
             bool ok = d.Show();
-            result = new D.RectangleF((float)(rect.X / w), (float)(rect.Y / h), (float)(rect.Width / w), (float)(rect.Height / h));
+            result = rect == originalSelection ? sheet.Crop : Sheet.TurnBox(
+                new D.RectangleF((float)(rect.X / w), (float)(rect.Y / h), (float)(rect.Width / w), (float)(rect.Height / h)), -sheet.Turn);
             return ok;
         }
     }

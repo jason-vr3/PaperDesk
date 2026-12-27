@@ -107,7 +107,9 @@ def run(directory, start):
     window.grab().save(str(out / "04-dark.png"))
     window.apply_theme("light")
     window.goto(30)
+    window.rotate(90)
     crop = CropDialog(window, window.pages[30], window.library)
+    assert crop.canvas.pix.width() < crop.canvas.pix.height()
     crop.show()
     app.processEvents()
     crop.canvas.apply_ratio(1)
@@ -115,6 +117,7 @@ def run(directory, start):
     window.apply_edit([30], crop=crop.value())
     assert window.pages[30].crop != (0, 0, 1, 1)
     crop.close()
+    window.undo()
     window.undo()
     window.set_orientation("portrait")
     window.rotate(90)
@@ -130,7 +133,7 @@ def run(directory, start):
     window.paste()
     assert len(window.pages) == 32
     window.undo()
-    settings = ("target", 150, 85, 1000000)
+    settings = ("target", 150, 80, 1000000)
     data, baseline = window.run_job(
         "export", (window.library.payload(window.pages), window.pages, False, settings)
     )

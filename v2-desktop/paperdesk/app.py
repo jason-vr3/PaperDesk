@@ -297,6 +297,7 @@ class Window(QMainWindow):
         self.preview_key = None
         self.drag_origin = None
         self.thumbnails = OrderedDict()
+        self.icon_rows = set()
         self.pending = []
         self.settings = (
             None
@@ -575,7 +576,9 @@ class Window(QMainWindow):
         app = QApplication.instance()
         self.dark = system_dark() if mode == "system" else mode == "dark"
         self.list.setProperty("dark", self.dark)
-        app.setStyleSheet(style(self.dark))
+        stylesheet = style(self.dark)
+        if app.styleSheet() != stylesheet:
+            app.setStyleSheet(stylesheet)
         self.tool_mode = None
         self.adapt_toolbar()
         self.list.viewport().update()
@@ -797,14 +800,16 @@ class Window(QMainWindow):
         item.setData(Qt.UserRole + 1, contents)
         item.setToolTip("\n".join(contents[1:]))
         item.setData(Qt.UserRole, p.uid)
-        key = self.key(p)
-        item.setIcon(QIcon(self.thumbnails[key]) if key in self.thumbnails else QIcon())
+        if i in self.icon_rows:
+            item.setIcon(QIcon())
+            self.icon_rows.discard(i)
 
     def rebuild(self, select=None, selected_indices=None):
         self.rebuilding = True
         top = self.list.verticalScrollBar().value()
         focus = self.list.currentRow() if select is None else select
         self.list.clear()
+        self.icon_rows.clear()
         for i, page in enumerate(self.pages):
             item = QListWidgetItem()
             item.setSizeHint(QSize(150, 94))
@@ -971,11 +976,25 @@ class Window(QMainWindow):
         self.thumb_timer.stop()
         start = max(0, self.list.indexAt(QPoint(15, 10)).row())
         end = min(len(self.pages), start + max(4, self.list.viewport().height() // 90 + 3))
-        self.pending = [
-            i
-            for i in range(max(0, start - 1), end)
-            if self.list.item(i) is not None and self.list.item(i).icon().isNull()
-        ]
+        visible = range(max(0, start - 1), end)
+        # An icon holds a reference even after the cache evicts the pixmap.
+        # Keep list item references only for the viewport and adjacent rows.
+        for i in self.icon_rows.difference(visible):
+            item = self.list.item(i)
+            if item is not None:
+                item.setIcon(QIcon())
+            self.icon_rows.discard(i)
+        self.pending = []
+        for i in visible:
+            if i in self.icon_rows or self.list.item(i) is None:
+                continue
+            key = self.key(self.pages[i])
+            if key in self.thumbnails:
+                self.thumbnails.move_to_end(key)
+                self.list.item(i).setIcon(QIcon(self.thumbnails[key]))
+                self.icon_rows.add(i)
+            else:
+                self.pending.append(i)
         if self.pending:
             self.thumb_timer.start(12)
 
@@ -989,15 +1008,29 @@ class Window(QMainWindow):
             try:
                 if key not in self.thumbnails:
                     self.thumbnails[key] = self.pixmap(page, 120, 154)
-                    if len(self.thumbnails) > 120:
+                    if len(self.thumbnails) > 32:
                         self.thumbnails.popitem(last=False)
                 self.list.item(i).setIcon(QIcon(self.thumbnails[key]))
+                self.icon_rows.add(i)
             except Exception as exc:
                 self.list.item(i).setToolTip("无法预览：" + str(exc))
         if self.pending:
             self.thumb_timer.start(16)
 
     def pixmap(self, page, w, h):
+        # A user-applied turn must take the same PDF /Rotate path as the
+        # exported page to avoid one-pixel offsets at fractional scales.
+        if (
+            self.preserve.isChecked()
+            and not page.rotation
+            and not page.is_image
+            and page.crop == (0, 0, 1, 1)
+        ):
+            source = self.library.source(page)[page.number]
+            width, height = self.library.page_size(page, True)
+            scale = min(w / width, h / height, 5)
+            matrix = pdf.Matrix(scale, scale)
+            return to_pixmap(source.get_pixmap(matrix=matrix, alpha=False))
         with self.library.document([page], self.preserve.isChecked()) as doc:
             bounds = doc[0].rect
             scale = min(w / bounds.width, h / bounds.height, 5)

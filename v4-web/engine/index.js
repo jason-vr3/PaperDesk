@@ -69,12 +69,22 @@ export async function addSource(file, password = "", signal) {
   }
 }
 
-export async function renderPage(sourceId, index, maxSide = 1400) {
+export function renderPage(sourceId, index, maxSide = 1400) {
+  return requestPreview(sourceId, index, maxSide, false);
+}
+
+// The caller owns the bitmap and must close it on eviction or dialog close.
+export async function renderBitmap(sourceId, index, maxSide = 1400) {
+  const result = await requestPreview(sourceId, index, maxSide, true);
+  return result instanceof Blob ? createImageBitmap(result) : result;
+}
+
+async function requestPreview(sourceId, index, maxSide, transfer) {
   const source = sources.get(sourceId);
   if (!source) throw new Error("请重新添加原文件。");
   // Only send the requested page's metadata, including for a 1000-page source.
   const { id, file, password, isImage, pages } = source;
-  const args = { source: { id, file, password, isImage }, size: pages[index], index, maxSide };
+  const args = { source: { id, file, password, isImage }, size: pages[index], index, maxSide, transfer };
   try {
     return await (preview ??= new EngineWorker()).call("preview", args);
   } catch (error) {

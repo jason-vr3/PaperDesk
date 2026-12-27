@@ -37,8 +37,8 @@ async function add(files,custom=false){
     for(const id of newIds){removeSource(id);sourceInfo.delete(id)}
     if(task.signal.aborted)return flash('已取消添加')
   }else{
-    history();zoom='fit';setPages([...pages.slice(0,pos),...added,...pages.slice(pos)],pos);
-    if(quick){preserve=true;refresh();output(true)}
+    history();zoom='fit';if(quick)preserve=true;setPages([...pages.slice(0,pos),...added,...pages.slice(pos)],pos);
+    if(quick)output(true)
     else if(!wasEmpty)flash('已添加 '+added.length+' 页')
   }
   if(failed.length)dialog('有文件未能添加',failed.map(m=>`<p>${esc(m)}</p>`).join('')+`<div class="dfoot">${button('close','知道了','','primary')}</div>`)
@@ -120,13 +120,16 @@ function paperDialog(){
 }
 async function crop(){
   const p=pages[current];if(!p)return;
-  const task=waitStart('正在打开原图',false);let img;
-  try{img=await imageFor(p,1750)}finally{waitEnd(task.id)}
+  const task=waitStart('正在打开裁剪视图',false);let img;
+  try{img=await renderBitmap(p.sourceId,p.index,1750)}finally{waitEnd(task.id)}
   dialog('裁剪第 '+(current+1)+' 页',`<canvas id="cropCanvas" aria-label="拖动四角或移动裁剪区域"></canvas>
   <div class="row"><select id="ratio" aria-label="裁剪比例"><option value="0">自由比例</option><option value="${210/297}">A4 纵向</option><option value="${297/210}">A4 横向</option><option value="1">1 : 1</option><option value="${4/3}">4 : 3</option><option value="${16/9}">16 : 9</option></select><button id="resetCrop">恢复原图</button></div>
-  <p>拖动四角或移动选框。${p.rotation?'此处按原始方向展示，应用后保留页面旋转。':''}${!p.isImage?'PDF 裁剪仅改变显示区域，不能用来永久删除敏感内容。':''}</p>
+  <p>拖动四角或移动选框。${p.rotation?'按当前旋转方向裁剪。':''}${!p.isImage?'PDF 裁剪仅改变显示区域，不能用来永久删除敏感内容。':''}</p>
   <div class="dfoot">${button('close','取消')}<button id="cropOK" class="primary">应用裁剪</button></div>`,'cropping');
-  const editor=cropEditor($('cropCanvas'),img,p,$('ratio'));
+  let editor;
+  try{editor=cropEditor($('cropCanvas'),img,p,$('ratio'))}
+  catch(e){img.close();throw e}
+  disposeCrop=editor.dispose;
   $('resetCrop').onclick=editor.reset;
   $('cropOK').onclick=()=>{
     let c=editor.value();close();history();
@@ -156,7 +159,7 @@ function output(compression=false,only=false){
   $('quality').onchange=()=>{
     const q=$('quality').value;
     $('targetRow').hidden=q!=='target';$('customRow').hidden=q!=='custom';
-    $('hint').textContent=({lossless:'尽量保持原有清晰度，不保证文件变小。',office:'适合日常阅读和打印，图片约 150 DPI。',small:'降低图片分辨率与质量，适合发送小文件。',target:'尝试多档压缩，优先保留文字。达不到目标时会提示实际结果。',custom:'降低分辨率或质量可减小图片体积。'})[q]
+    $('hint').textContent=({lossless:'尽量保持原有清晰度，不保证文件变小。',office:'日常阅读和打印，图片约 150 DPI、质量 80。纯文字或已压缩文件变化可能很小。',small:'适合发送扫描件，图片约 80 DPI、质量 50。请检查小字和印章。',target:'尝试多档压缩，优先保留文字。达不到目标时会提示实际结果。',custom:'降低分辨率或质量可减小图片体积。'})[q]
   };$('quality').onchange();
   $('jq').oninput=()=>$('qnum').value=$('jq').value+'%';
   for(const b of pop.querySelectorAll('[data-mb]'))b.onclick=()=>{$('mb').value=b.dataset.mb};
@@ -169,10 +172,10 @@ function output(compression=false,only=false){
     if(q==='custom'&&(!Number.isInteger(dpi)||dpi<72||dpi>300))throw Error('分辨率应为 72 至 300 的整数。');
     const name=($('outName').value.trim().replace(/[\\/:*?"<>|]/g,'_').replace(/\.pdf$/i,'')||'轻页文档')+'.pdf';
     const opts={preserve:$('outPres').checked,quality:q,dpi,jpeg,targetBytes};
-    close();const task=waitStart(q==='lossless'?'正在生成 PDF':'正在压缩 PDF');
+    close();discardOutput();const task=waitStart(q==='lossless'?'正在生成 PDF':'正在压缩 PDF');
     let blob;try{blob=await exportPDF(chosen,opts,progress,task.signal)}finally{waitEnd(task.id)}
     if(!blob?.size)throw Error('没有生成有效的文档。');
-    discardOutput();lastResult=URL.createObjectURL(blob);
+    lastResult=URL.createObjectURL(blob);
     const full=scope==='all'&&opts.preserve===preserve;
     const complete=chosen.length===pages.length&&allSources.every(id=>sourceInfo.get(id).count===new Set(chosen.filter(p=>p.sourceId===id).map(p=>p.index)).size&&sourceInfo.get(id).count===chosen.filter(p=>p.sourceId===id).length);
     const smaller=blob.size<bytes;

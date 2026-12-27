@@ -38,7 +38,7 @@ if ($Package) {
     New-Item -ItemType Directory -Path $stage -Force | Out-Null
     try {
         foreach ($asset in $files) {Copy-Item -LiteralPath "$dir\$asset" -Destination $stage -Recurse}
-        Compress-Archive -LiteralPath $stage -DestinationPath 'artifacts\PaperDesk-Native-v3.0-beta-Windows-x64.zip' -Force
+        Compress-Archive -LiteralPath $stage -DestinationPath 'artifacts\PaperDesk-Native-v3.0-beta.2-Windows-x64.zip' -Force
     } finally {
         $parent = (Get-Item -LiteralPath $stage).Parent.FullName
         $out = (Resolve-Path -LiteralPath 'out').Path
@@ -46,6 +46,6 @@ if ($Package) {
             Remove-Item -LiteralPath $parent -Recurse -Force
         }
     }
-    Compress-Archive -LiteralPath 'src','tests','LICENSE','NOTICE.md','README.md','VALIDATION.md','build.ps1','PaperDesk.ico','app.manifest','PaperDesk.Native.exe.config','.gitignore' -DestinationPath 'artifacts\PaperDesk-Native-v3.0-beta-source.zip' -Force
+    Compress-Archive -LiteralPath 'src','tests','LICENSE','NOTICE.md','README.md','VALIDATION.md','build.ps1','PaperDesk.ico','app.manifest','PaperDesk.Native.exe.config','.gitignore' -DestinationPath 'artifacts\PaperDesk-Native-v3.0-beta.2-source.zip' -Force
     Get-ChildItem 'artifacts\*.zip' | Get-FileHash -Algorithm SHA256 | ForEach-Object { $_.Hash + '  ' + (Split-Path -Leaf $_.Path) } | Set-Content 'artifacts\SHA256SUMS.txt' -Encoding ascii
 }

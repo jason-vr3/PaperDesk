@@ -24,7 +24,7 @@ def verify() -> None:
     assert images[0] == images[1]
     image = images[0].get_object()
     assert image["/Filter"] == "/DCTDecode"
-    assert image["/Width"] == 556 and image["/Height"] == 833
+    assert image["/Width"] == 444 and image["/Height"] == 667
     with pymupdf.open(OUT / "chinese.pdf") as chinese:
         assert "办公文件" in chinese[0].get_text()
     sheet = Image.new("RGB", (5 * 236, 3 * 236), "#d8dfea")

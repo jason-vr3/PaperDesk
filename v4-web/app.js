@@ -1,5 +1,5 @@
 import {icons} from './icons.js';
-import {addSource,removeSource,renderPage,exportPDF} from './engine/index.js';
+import {addSource,removeSource,renderBitmap,exportPDF} from './engine/index.js';
 import {clamp,draw,paper,parseRange,size,cropEditor} from './layout.js';
 const $=id=>document.getElementById(id);
 const button=(act,label,icon,cls='')=>`<button type="button" data-act="${act}" class="${cls}">${icons[icon]||''}${label}</button>`;
@@ -19,7 +19,14 @@ function error(e){
   if(pop.open&&$('warning')){$('warning').textContent=msg;$('warning').hidden=false}
   else{dialog('处理未完成',`<p>${esc(msg)}</p><div class="dfoot">${button('close','知道了','','primary')}</div>`)}
 }
+let disposeCrop;
+function finishCrop(){
+  if(!disposeCrop)return;
+  disposeCrop();disposeCrop=null;
+  pop.replaceChildren()
+}
 function dialog(title,body,cls=''){
+  finishCrop();
   pop.className='glass '+cls;
   pop.innerHTML=`<div class="dhead"><h2 id="dlgtitle">${esc(title)}</h2><button data-act="close" aria-label="关闭">${icons.X}</button></div>${body}<div id="warning" class="tip danger" role="alert" hidden></div>`;
   pop.setAttribute('aria-labelledby','dlgtitle');if(!pop.open)pop.showModal();
@@ -28,6 +35,7 @@ function dialog(title,body,cls=''){
 let pendingPrompt;
 function close(value=null){
   if(pop.open)pop.close();
+  finishCrop();
   if($('pwd'))$('pwd').value='';
   const done=pendingPrompt;pendingPrompt=null;done?.(value)
 }
@@ -57,16 +65,21 @@ function restore(from,to){
   to.push(take());({pages,current,selected,preserve,dirty}=from.pop());anchor=current;refresh();
 }
 function releaseUnused(){
-  const live=new Set([...undo,...redo,{pages}].flatMap(s=>s.pages.map(p=>p.sourceId)));
+  const live=new Set();
+  for(const state of [...undo,...redo,{pages}]){
+    for(const p of state.pages)live.add(p.sourceId);
+    if(live.size===sourceInfo.size)return
+  }
   for(const id of sourceInfo.keys())if(!live.has(id)){
     removeSource(id);sourceInfo.delete(id);
-    for(const k of cache.keys())if(k.startsWith(id+'|'))cache.delete(k);
+    for(const k of cache.keys())if(k.startsWith(id+'|'))evict(k);
   }
 }
 function reset(){
   askInsert=false;$('picker').value='';$('camera').value='';
   close();pages=[];selected.clear();current=anchor=0;undo=[];redo=[];preserve=dirty=false;zoom='fit';discardOutput();
-  cache.clear();releaseUnused();document.body.classList.remove('expanded');homeMode(false);refresh()
+  for(const key of cache.keys())evict(key);
+  releaseUnused();document.body.classList.remove('expanded');homeMode(false);refresh()
 }
 function homeMode(v){
   compressMode=v;
@@ -116,26 +129,56 @@ function shift(by){
   if(list.every((p,i)=>p===pages[i]))return;
   history();setPages(list,list.indexOf(pages[current]),matches)
 }
-const cache=new Map();
-async function imageFor(p,side){
+// A single entry may exceed the mobile budget at maximum zoom. It is
+// drawn once and closed, never retained at the expense of other pages.
+const cache=new Map(),pendingImages=new Map();
+let cacheBytes=0;
+function evict(key){
+  const img=cache.get(key);
+  cacheBytes-=img.width*img.height*4;
+  cache.delete(key);img.close()
+}
+function paintPage(p,side,paint){
   const key=[p.sourceId,p.index,side].join('|');
-  if(cache.has(key)){const img=cache.get(key);cache.delete(key);cache.set(key,img);return img}
-  const blob=await renderPage(p.sourceId,p.index,side);
-  const img=await createImageBitmap(blob);
-  if(sourceInfo.has(p.sourceId)){
-    cache.set(key,img);
-    let bytes=0;
-    for(const [k,v] of [...cache].reverse()){
-      bytes+=v.width*v.height*4;
-      if(bytes>(isMobile()?28:68)*1048576&&k!==key)cache.delete(k)
-    }
+  if(cache.has(key)){
+    const img=cache.get(key);cache.delete(key);cache.set(key,img);
+    paint(img);return
   }
-  return img
+  // Consumers draw synchronously, so there is no bitmap in use during eviction.
+  const pending=pendingImages.get(key);
+  if(pending){pending.paints.push(paint);return pending.task}
+  const work={paints:[paint]};
+  pendingImages.set(key,work);
+  work.task=renderBitmap(p.sourceId,p.index,side).then(img=>{
+    try{
+      if(!sourceInfo.has(p.sourceId))return;
+      const cost=img.width*img.height*4, budget=(isMobile()?16:36)*1048576;
+      if(cost<=budget){
+        while(cacheBytes+cost>budget&&cache.size)evict(cache.keys().next().value);
+        cache.set(key,img);cacheBytes+=cost
+      }
+      for(const fn of work.paints)fn(img)
+    }finally{if(!cache.has(key))img.close()}
+  }).finally(()=>pendingImages.delete(key));
+  return work.task
 }
 let thumbQueue=new Set(),rendering=false;
+function clearThumb(node){
+  thumbQueue.delete(node);
+  if(!node.dataset.ready)return;
+  delete node.dataset.ready;
+  const c=node.querySelector('canvas');
+  c.width=c.height=1
+}
 const observer=new IntersectionObserver(entries=>{
-  for(let entry of entries){
-    if(entry.isIntersecting&&!entry.target.dataset.ready)thumbQueue.add(entry.target);else thumbQueue.delete(entry.target)
+  for(const {target:node,isIntersecting} of entries){
+    if(isIntersecting&&node.isConnected){
+      node.dataset.near='1';
+      if(!node.dataset.ready)thumbQueue.add(node)
+    }else{
+      delete node.dataset.near;
+      clearThumb(node)
+    }
   }
   void drain()
 },{root:$('thumbs'),rootMargin:'180px'});
@@ -144,12 +187,13 @@ async function drain(){
   try{
     while(thumbQueue.size){
       const node=thumbQueue.values().next().value;thumbQueue.delete(node);
-      if(!node.isConnected)continue;
+      if(!node.isConnected||!node.dataset.near||node.dataset.ready)continue;
       const p=pages[Number(node.dataset.idx)];
       try{
-        const bitmap=await imageFor(p,220);
-        if(!node.isConnected)continue;
-        draw(node.querySelector('canvas'),bitmap,p,preserve,180);node.dataset.ready='1'
+        await paintPage(p,220,bitmap=>{
+          if(!node.isConnected||!node.dataset.near)return;
+          draw(node.querySelector('canvas'),bitmap,p,preserve,180);node.dataset.ready='1'
+        })
       }catch{node.title='无法生成缩略图，可选择此页重试'}
     }
   }finally{rendering=false}
@@ -160,12 +204,17 @@ function refresh(){
   $('home').hidden=visible;$('desk').hidden=!visible;document.body.classList.toggle('editing',visible);
   document.title=visible&&pages.length?pages[0].name+' · 轻页':'轻页 PaperDesk · PDF 整理与压缩';
   const t=$('thumbs');const top=t.scrollTop,left=t.scrollLeft;
-  observer.disconnect();thumbQueue.clear();t.replaceChildren();
+  // Keep nodes at unchanged positions. A single page edit should not recreate
+  // an entire long document or repaint all visible thumbnails.
+  function retire(n){observer.unobserve(n);clearThumb(n);n.remove()}
+  while(t.children.length>pages.length)retire(t.lastElementChild);
   const frag=document.createDocumentFragment();
   pages.forEach((p,i)=>{
-    const n=document.createElement('div');n.className='thumb';n.dataset.idx=i;n.draggable=true;n.tabIndex=0;n.setAttribute('role','option');
+    const old=t.children[i];
+    if(old&&old.page===p&&old.preserve===preserve)return;
+    const n=document.createElement('div');n.page=p;n.preserve=preserve;n.className='thumb';n.dataset.idx=i;n.draggable=true;n.tabIndex=0;n.setAttribute('role','option');
     n.title=p.name+' · 原第 '+(p.index+1)+' 页';
-    n.innerHTML=`<canvas></canvas><div><b>第 ${i+1} 页</b><small>${esc(p.name)}</small><small>${paper(p,preserve).label}</small></div><input type="checkbox" aria-label="选择第 ${i+1} 页">`;
+    n.innerHTML=`<canvas width="1" height="1"></canvas><div><b>第 ${i+1} 页</b><small>${esc(p.name)}</small><small>${paper(p,preserve).label}</small></div><input type="checkbox" aria-label="选择第 ${i+1} 页">`;
     n.onclick=e=>choose(i,e.shiftKey,e.ctrlKey||e.metaKey||e.target.tagName==='INPUT');
     n.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();choose(i,e.shiftKey,e.ctrlKey||e.metaKey)}};
     n.oncontextmenu=e=>{e.preventDefault();if(!selected.has(p.id))choose(i);more()};
@@ -178,10 +227,10 @@ function refresh(){
     n.ondragleave=()=>n.classList.remove('target');
     n.ondrop=e=>{if(e.dataTransfer.types.includes('text/x-paperdesk')){e.preventDefault();n.classList.remove('target');reorder(dropAt)}};
     n.ondragend=()=>document.querySelectorAll('.target').forEach(x=>x.classList.remove('target'));
-    frag.append(n)
+    if(old){old.before(n);retire(old)}else frag.append(n);
+    observer.observe(n)
   });
   t.append(frag);t.scrollTop=top;t.scrollLeft=left;
-  for(const n of t.children)observer.observe(n);
   sync();preview();t.children[current]?.scrollIntoView({block:'nearest',inline:'nearest'});
 }
 function sync(){
@@ -191,7 +240,8 @@ function sync(){
   $('pageNo').value=n?current+1:0;$('total').textContent=' / '+n;
   for(const [i,x] of [...$('thumbs').children].entries()){
     const sel=selected.has(pages[i].id);x.classList.toggle('selected',sel);x.classList.toggle('current',i===current);
-    x.setAttribute('aria-selected',sel);x.querySelector('input').checked=sel
+    if(x.getAttribute('aria-selected')!==String(sel))x.setAttribute('aria-selected',sel);
+    if(x.lastElementChild.checked!==sel)x.lastElementChild.checked=sel
   }
   for(const a of ['export','compress','left','right','crop','copy','delete','paper','full','zoomOut','zoomIn','zoom','all'])getAct(a).disabled=!n;
   for(const a of ['first','prev'])getAct(a).disabled=!current;
@@ -199,10 +249,27 @@ function sync(){
   getAct('undo').disabled=!undo.length;getAct('redo').disabled=!redo.length;
   getAct('all').textContent=selected.size===n&&n>1?'单选':'全选'
 }
-let viewScale=1;
-async function preview(){
+let viewScale=1,nextPreview,previewing=false;
+async function flushPreview(){
+  if(previewing)return;
+  previewing=true;
+  try{
+    while(nextPreview){
+      const {p,token,side}=nextPreview;nextPreview=null;
+      const sourceSide=side>1600?Math.min(3200,Math.max(2000,side)):1450;
+      try{
+        await paintPage(p,sourceSide,bitmap=>{
+          if(token===previewSeq)draw(sheet,bitmap,p,preserve,side)
+        })
+      }catch(e){
+        if(token===previewSeq){sheet.hidden=true;$('sheetCaption').textContent='预览失败 · '+e.message}
+      }
+    }
+  }finally{previewing=false}
+}
+function preview(){
   const p=pages[current],token=++previewSeq;
-  if(!p){sheet.hidden=true;$('sheetCaption').textContent='暂无页面';return}
+  if(!p){nextPreview=null;sheet.width=sheet.height=1;delete sheet.dataset.page;sheet.hidden=true;$('sheetCaption').textContent='暂无页面';return}
   sheet.hidden=false;
   const {pw,ph,label,orig}=paper(p,preserve),pad=isMobile()?24:40;
   const fw=(surface.clientWidth-pad)/pw,fh=(surface.clientHeight-pad)/ph;
@@ -214,10 +281,8 @@ async function preview(){
   $('sheetCaption').textContent=label+(orig?'':p.orientation==='auto'?' · 自动':' · 固定')+(p.margin?' · 边距 '+p.margin+' mm':'')+(p.crop?' · 已裁剪':'');
   const side=Math.min(3200,Math.ceil(Math.max(width,height)*Math.min(devicePixelRatio,2)));
   if(sheet.dataset.page!==String(p.id)){sheet.width=1;sheet.dataset.page=p.id;surface.scrollTo(0,0)}
-  try{
-    const bitmap=await imageFor(p,side>1600?Math.min(3200,Math.max(2000,side)):1450);
-    if(token===previewSeq)draw(sheet,bitmap,p,preserve,side)
-  }catch(e){if(token===previewSeq){sheet.hidden=true;$('sheetCaption').textContent='预览失败 · '+e.message}}
+  // While the worker is busy, replace superseded page/zoom requests.
+  nextPreview={p,token,side};void flushPreview()
 }
 let resizing;new ResizeObserver(()=>{clearTimeout(resizing);resizing=setTimeout(()=>preview(),80)}).observe(surface);
 function magnify(d){zoom=clamp(viewScale*d,.15,4);preview()}

@@ -14,9 +14,9 @@ using System.Threading.Tasks;
 [assembly: AssemblyProduct("轻页 PaperDesk Native")]
 [assembly: AssemblyCompany("jason-vr3")]
 [assembly: AssemblyCopyright("© 2026 jason-vr3")]
-[assembly: AssemblyVersion("3.0.0.0")]
-[assembly: AssemblyFileVersion("3.0.0.0")]
-[assembly: AssemblyInformationalVersion("3.0-beta")]
+[assembly: AssemblyVersion("3.0.0.2")]
+[assembly: AssemblyFileVersion("3.0.0.2")]
+[assembly: AssemblyInformationalVersion("3.0-beta.2")]
 namespace PaperDesk
 {
     internal static class Program
@@ -81,7 +81,7 @@ namespace PaperDesk
 
         public static string Diagnosis()
         {
-            var b = new StringBuilder("PaperDesk Native v3.0-beta · x64\n");
+            var b = new StringBuilder("PaperDesk Native v3.0-beta.2 · x64\n");
             b.AppendLine(Environment.OSVersion.VersionString);
             b.AppendLine(".NET CLR " + Environment.Version + " · " + (Environment.Is64BitProcess ? "x64" : "x86"));
             foreach (string f in new[]

@@ -5,7 +5,7 @@
 <p align="center"><strong>把截图、照片和 PDF 整理成一份可以直接打印或发送的文件。</strong></p>
 <p align="center">Windows · Web · 本地处理</p>
 <p align="center">
-  <a href="https://github.com/jason-vr3/PaperDesk/releases/tag/2026.12.18">全部下载</a> ·
+  <a href="https://github.com/jason-vr3/PaperDesk/releases/tag/2026.12.27">全部下载</a> ·
   <a href="v4-web/DEPLOY.md">部署指南</a> ·
   <a href="CHANGELOG.md">更新</a> ·
   <a href="https://github.com/jason-vr3/PaperDesk/issues">反馈</a>
@@ -17,22 +17,24 @@
 
 | 版本与用途 | 下载 |
 | --- | --- |
-| **[v2 桌面版](#desktop)** · Windows x64<br>裁剪 PDF 和图片，预览压缩效果，支持 WebP | [免安装][desktop]<br>41.7&nbsp;MB |
-| **[v3 原生版](#native)** · Windows x64<br>轻量离线办公，支持图片裁剪，无需 Qt | [免安装][native]<br>7.6&nbsp;MB |
+| **[v2 桌面版](#desktop)** · Windows x64<br>裁剪 PDF 和图片，预览压缩效果，支持 WebP | [免安装][desktop]<br>41.8&nbsp;MB |
+| **[v3 原生版](#native)** · Windows x64<br>轻量离线办公，可裁剪 PDF 和图片，无需 Qt | [免安装][native]<br>7.6&nbsp;MB |
 | **[v4 网页版](#web)** · 电脑与手机<br>适合自建网站，可公开分享或设置访问密码 | [公开站][public]<br>[部署包][deploy] |
 
 Windows 版请**完整解压**后运行，保留同目录的文件。Web 版请查看[部署步骤](v4-web/DEPLOY.md)。三个版本均为 Beta。
 
 ## 三个版本都能做什么？
 
+**本次更新**　先旋转再裁剪，选框跟随当前画面。连续翻页和滚动长文档时，减少重复渲染和后台保留的缩略图。详见[实测记录](VALIDATION.md)。
+
 - **把图片和 PDF 合在一起**　粘贴截图或导入文件，一张图片一页。可以按页码插入另一份 PDF 的部分页面。
 - **调整顺序和方向**　移动、复制、删除、提取选中页，左右旋转 90°。默认按内容自动选用横向或纵向 A4，也能单独固定纸张方向，或保留 PDF 原尺寸。
-- **压缩和导出**　按清晰度或目标体积尝试压缩。扫描件通常更有压缩空间，已优化的文件可能无法达到目标。导出后请检查小字和印章。
+- **压缩和导出**　默认无损导出。需要压缩时，日常打印可选「办公质量」（约 150 DPI、质量 80），发小附件可选「小文件」（约 80 DPI、质量 50）。也可指定目标体积。扫描件通常更有压缩空间，已优化的文件可能无法达到目标。导出后请检查小字和印章。
 
 <a id="desktop"></a>
 ## v2 · Desktop 桌面版
 
-**v2.0-beta.2**　适合处理扫描件、截图和版式混合的文档。可以裁去 PDF 白边、调整边距，再翻页检查压缩效果。工具栏随窗口宽度收起部分文字，适合小屏和高缩放显示器。
+**v2.0-beta.3**　适合处理扫描件、截图和版式混合的文档。可以裁去 PDF 白边、调整边距，再翻页检查压缩效果。工具栏随窗口宽度收起部分文字，适合小屏和高缩放显示器。
 
 [下载 Windows x64][desktop] · [使用说明与源码](v2-desktop/) · [深色界面](docs/screenshots/desktop-dark.png)
 
@@ -43,7 +45,7 @@ Windows 版请**完整解压**后运行，保留同目录的文件。Web 版请�
 <a id="native"></a>
 ## v3 · Native 原生版
 
-**v3.0-beta**　适合在 Windows 上快速整理附件、粘贴截图和压缩 PDF。支持图片裁剪，双击预览可以收起工具栏及侧栏。使用 Windows 自带的 WPF，无需 Python、Qt 或 WebView2。
+**v3.0-beta.2**　适合在 Windows 上快速整理附件、粘贴截图和压缩 PDF。支持 PDF 和图片裁剪，双击预览可以收起工具栏及侧栏。使用 Windows 自带的 WPF，无需 Python、Qt 或 WebView2。
 
 [下载 Windows x64][native] · [使用说明与源码](v3-native/) · [深色界面](docs/screenshots/native-dark.png)
 
@@ -54,7 +56,7 @@ Windows 版请**完整解压**后运行，保留同目录的文件。Web 版请�
 <a id="web"></a>
 ## v4 · Web 网页版
 
-**v4.0-beta**　部署后用浏览器打开，点「用示例体验」即可试用。手机上可以选照片、双指缩放和调整页序。文档处理在浏览器中完成，服务器只需提供网页资源和可选的访问认证。
+**v4.0-beta.2**　部署后用浏览器打开，点「用示例体验」即可试用。手机上可以选照片、双指缩放和调整页序。文档处理在浏览器中完成，服务器只需提供网页资源和可选的访问认证。
 
 [公开站 ZIP · 10 MB][public] · [完整部署套件 · 25 MB][deploy] · [部署指南](v4-web/DEPLOY.md) · [使用说明与源码](v4-web/)
 
@@ -68,7 +70,7 @@ Windows 版请**完整解压**后运行，保留同目录的文件。Web 版请�
 
 | 使用方式 | 如何开始 |
 | --- | --- |
-| Cloudflare Pages 公开站 | 直接上传[公开站 ZIP][public]。首次在线加载并缓存完成后可离线使用。 |
+| Cloudflare Pages 公开站 | 在直接上传项目中新建生产部署，上传[公开站 ZIP][public]。保存当前文件后关闭旧标签页，重新打开并在帮助中核对版本。 |
 | VPS、Nginx、Docker、NAS 或 Cloudflare Workers | 下载[部署套件][deploy]，按[指南](v4-web/DEPLOY.md)选择公开站或密码站。密码站需另配服务端认证，单独上传 `private-dist/` 不会限制访问。 |
 | 先在本机体验 | 在 Windows 上解压[部署套件][deploy]，双击 `Launch-Web.cmd`。需要 Node.js 22.14+ 或 Python 3 启动器。 |
 
@@ -84,11 +86,11 @@ Windows 版请**完整解压**后运行，保留同目录的文件。Web 版请�
 
 | 项目与开发环境 | 源码与验证记录 |
 | --- | --- |
-| **[Desktop](v2-desktop/)**<br>Python · PyQt5 · PyMuPDF | [v2.0-beta.2 ZIP][source2]<br>[界面与缩放](v2-desktop/VALIDATION.md) |
-| **[Native](v3-native/)**<br>C# · WPF · PDFium · iTextSharp | [v3.0-beta ZIP][source3]<br>[原生窗口与导出](v3-native/VALIDATION.md) |
-| **[Web](v4-web/)**<br>JavaScript · WebAssembly · MuPDF.js | [v4.0-beta ZIP][source4]<br>[浏览器与部署](v4-web/VALIDATION.md) |
+| **[Desktop](v2-desktop/)**<br>Python · PyQt5 · PyMuPDF | [v2.0-beta.3 ZIP][source2]<br>[界面与缩放](v2-desktop/VALIDATION.md) |
+| **[Native](v3-native/)**<br>C# · WPF · PDFium · iTextSharp | [v3.0-beta.2 ZIP][source3]<br>[原生窗口与导出](v3-native/VALIDATION.md) |
+| **[Web](v4-web/)**<br>JavaScript · WebAssembly · MuPDF.js | [v4.0-beta.2 ZIP][source4]<br>[浏览器与部署](v4-web/VALIDATION.md) |
 
-旧版仍可下载 [v1.1](https://github.com/jason-vr3/PaperDesk/releases/tag/v1.1) 和 [v1.0](https://github.com/jason-vr3/PaperDesk/releases/tag/v1.0)。[v1 源码](v1-legacy/)已归档。
+历史版本可下载 [2026.12.18 三版合集](https://github.com/jason-vr3/PaperDesk/releases/tag/2026.12.18)、[v1.1](https://github.com/jason-vr3/PaperDesk/releases/tag/v1.1) 和 [v1.0](https://github.com/jason-vr3/PaperDesk/releases/tag/v1.0)。[v1 源码](v1-legacy/)已归档。
 
 ## 作者与开源
 
@@ -96,12 +98,12 @@ Windows 版请**完整解压**后运行，保留同目录的文件。Web 版请�
 
 [GNU AGPL v3](LICENSE) · [各版本许可和第三方组件](THIRD_PARTY_NOTICES.md) · [参与贡献](CONTRIBUTING.md) · [行为准则](CODE_OF_CONDUCT.md) · [安全反馈](SECURITY.md)
 
-[release]: https://github.com/jason-vr3/PaperDesk/releases/tag/2026.12.18
-[desktop]: https://github.com/jason-vr3/PaperDesk/releases/download/2026.12.18/PaperDesk-Desktop-v2.0-beta.2-Windows-x64.zip
-[native]: https://github.com/jason-vr3/PaperDesk/releases/download/2026.12.18/PaperDesk-Native-v3.0-beta-Windows-x64.zip
-[public]: https://github.com/jason-vr3/PaperDesk/releases/download/2026.12.18/PaperDesk-Web-v4.0-beta-public.zip
-[deploy]: https://github.com/jason-vr3/PaperDesk/releases/download/2026.12.18/PaperDesk-Web-v4.0-beta-deploy.zip
-[source2]: https://github.com/jason-vr3/PaperDesk/releases/download/2026.12.18/PaperDesk-Desktop-v2.0-beta.2-source.zip
-[source3]: https://github.com/jason-vr3/PaperDesk/releases/download/2026.12.18/PaperDesk-Native-v3.0-beta-source.zip
-[source4]: https://github.com/jason-vr3/PaperDesk/releases/download/2026.12.18/PaperDesk-Web-v4.0-beta-source.zip
-[checksums]: https://github.com/jason-vr3/PaperDesk/releases/download/2026.12.18/SHA256SUMS.txt
+[release]: https://github.com/jason-vr3/PaperDesk/releases/tag/2026.12.27
+[desktop]: https://github.com/jason-vr3/PaperDesk/releases/download/2026.12.27/PaperDesk-Desktop-v2.0-beta.3-Windows-x64.zip
+[native]: https://github.com/jason-vr3/PaperDesk/releases/download/2026.12.27/PaperDesk-Native-v3.0-beta.2-Windows-x64.zip
+[public]: https://github.com/jason-vr3/PaperDesk/releases/download/2026.12.27/PaperDesk-Web-v4.0-beta.2-public.zip
+[deploy]: https://github.com/jason-vr3/PaperDesk/releases/download/2026.12.27/PaperDesk-Web-v4.0-beta.2-deploy.zip
+[source2]: https://github.com/jason-vr3/PaperDesk/releases/download/2026.12.27/PaperDesk-Desktop-v2.0-beta.3-source.zip
+[source3]: https://github.com/jason-vr3/PaperDesk/releases/download/2026.12.27/PaperDesk-Native-v3.0-beta.2-source.zip
+[source4]: https://github.com/jason-vr3/PaperDesk/releases/download/2026.12.27/PaperDesk-Web-v4.0-beta.2-source.zip
+[checksums]: https://github.com/jason-vr3/PaperDesk/releases/download/2026.12.27/SHA256SUMS.txt

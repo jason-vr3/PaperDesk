@@ -122,13 +122,44 @@ namespace PaperDesk
             Say("已新建空白文档");
         }
 
-        void Crop()
+        async void Crop()
         {
             int idx = Current();
-            if (idx < 0 || Doc.Sheets[idx].Source.Pdf || Selection().Length != 1)
+            if (jobs != null || idx < 0 || Selection().Length != 1)
+                return;
+            var sheet = Doc.Sheets[idx];
+            var ct = Begin("正在准备裁剪…");
+            BitmapSource image;
+            try
+            {
+                var source = PresentationSource.FromVisual(View);
+                double scale = source == null ? 1 : source.CompositionTarget.TransformToDevice.M11;
+                int pixels = (int)Math.Ceiling(1272 * Math.Max(1, scale));
+                await renderGate.WaitAsync(ct);
+                try
+                {
+                    image = await Task.Run(() => Render.CropView(sheet, pixels), ct);
+                    ct.ThrowIfCancellationRequested();
+                }
+                finally
+                {
+                    renderGate.Release();
+                }
+            }
+            catch (OperationCanceledException) { return; }
+            catch (Exception ex)
+            {
+                Warn("无法裁剪", ex);
+                return;
+            }
+            finally
+            {
+                End();
+            }
+            if (closing || Current() != idx || Selection().Length != 1 || Doc.Sheets[idx] != sheet)
                 return;
             System.Drawing.RectangleF rect;
-            if (PanelDialog.Crop(View, Doc.Sheets[idx], out rect))
+            if (PanelDialog.Crop(View, sheet, image, out rect))
                 Edit(p => p.Crop = rect);
         }
 
@@ -381,7 +412,7 @@ namespace PaperDesk
             var range = d.Field("", String.Join(",", ids.Select(i => i + 1)));
             range.Visibility = scope == 2 ? Visibility.Visible : Visibility.Collapsed;
             pages.SelectionChanged += (a, b) => range.Visibility = pages.SelectedIndex == 2 ? Visibility.Visible : Visibility.Collapsed;
-            var quality = d.Choices("体积与清晰度", new[] { "原始清晰度 · 无损结构优化", "办公质量 · 约 150 DPI / 85%", "小文件 · 约 100 DPI / 70%", "自定义图片质量", "按目标大小尝试压缩" }, compress ? 1 : 0);
+            var quality = d.Choices("体积与清晰度", new[] { "原始清晰度 · 无损结构优化", "办公质量 · 约 150 DPI / 80%", "小文件 · 约 80 DPI / 50%", "自定义图片质量", "按目标大小尝试压缩" }, compress ? 1 : 0);
             var settings = new StackPanel();
             d.Panel.Children.Add(settings);
             var row = new StackPanel
@@ -397,7 +428,7 @@ namespace PaperDesk
             var q = new TextBox
             {
                 Width = 70,
-                Text = "85"
+                Text = "80"
             };
             row.Children.Add(new TextBlock { Text = "DPI  ", VerticalAlignment = VerticalAlignment.Center });
             row.Children.Add(dpi);
@@ -443,7 +474,7 @@ namespace PaperDesk
             };
             quality.SelectionChanged += (a, b) => update();
             update();
-            d.Note("保留文字和矢量内容。仅优化可识别的图片，目标大小不保证达到。另存的 PDF 不加密，交互功能、书签及数字签名会移除。");
+            d.Note("保留文字和矢量。小文件优先体积，请核对小字和印章。纯文字、已压缩的文档可能变化不明显，无法保证达到目标。另存的 PDF 不加密，交互功能、书签及数字签名会移除。");
             List<int> selected = null;
             Profile profile = null;
             d.Validate = () =>
@@ -454,9 +485,9 @@ namespace PaperDesk
                 if (quality.SelectedIndex == 0)
                     profile = new Profile();
                 if (quality.SelectedIndex == 1)
-                    profile = new Profile(150, 85);
+                    profile = Profile.OfficeQuality;
                 if (quality.SelectedIndex == 2)
-                    profile = new Profile(100, 70);
+                    profile = Profile.SmallFile;
                 if (quality.SelectedIndex == 3)
                 {
                     int dv, qv;
@@ -609,7 +640,7 @@ namespace PaperDesk
 
             mMenu.Items.Add(new Separator());
             AddItem(mMenu, "运行环境检查", () => MessageBox.Show(View, Program.Diagnosis(), "环境检查"));
-            AddItem(mMenu, "关于轻页", () => MessageBox.Show(View, "轻页 PaperDesk Native v3.0-beta\n作者 jason-vr3 · AI 辅助开发（OpenAI Codex）\nhttps://github.com/jason-vr3/PaperDesk\n\n本机离线处理 · AGPL v3 · 不提供担保\nPDFium / iTextSharp 5.5.13.7 / Bouncy Castle\n© 1998–2026 iText Group NV，组件许可见 licenses。\n\n复制 Ctrl+D，粘贴 Ctrl+V，选择 Ctrl+A，旋转 Ctrl+L/R。\n按 Home / End 首末页，双击预览收起或恢复侧栏。", "关于轻页"));
+            AddItem(mMenu, "关于轻页", () => MessageBox.Show(View, "轻页 PaperDesk Native v3.0-beta.2\n作者 jason-vr3 · AI 辅助开发（OpenAI Codex）\nhttps://github.com/jason-vr3/PaperDesk\n\n本机离线处理 · AGPL v3 · 不提供担保\nPDFium / iTextSharp 5.5.13.7 / Bouncy Castle\n© 1998–2026 iText Group NV，组件许可见 licenses。\n\n复制 Ctrl+D，粘贴 Ctrl+V，选择 Ctrl+A，旋转 Ctrl+L/R。\n按 Home / End 首末页，双击预览收起或恢复侧栏。", "关于轻页"));
             mMenu.IsOpen = true;
         }
 
@@ -628,7 +659,7 @@ namespace PaperDesk
             AddItem(menu, "删除页面     Delete", Delete, any);
             AddItem(menu, "逆时针旋转 90°", () => Rotate(-1), any);
             AddItem(menu, "顺时针旋转 90°", () => Rotate(1), any);
-            AddItem(menu, "裁剪图片", Crop, Button("Crop").IsEnabled);
+            AddItem(menu, "裁剪页面", Crop, Button("Crop").IsEnabled);
             AddItem(menu, "提取所选页面…", () => ExportDialog(false, 1), any);
             AddItem(menu, "全选页面     Ctrl+A", () => list.SelectAll(), Doc.Sheets.Count > 0);
             menu.IsOpen = true;

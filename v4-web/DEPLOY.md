@@ -1,6 +1,6 @@
 # 轻页 Web 部署指南
 
-适用于 PaperDesk Web v4.0-beta。下文命令从解压后的 `PaperDesk-Web-v4.0-beta-deploy.zip` 根目录执行。只有源码包时，先按 [README](README.md) 构建。部署包同时收录两个站点的成品目录、配置和源码。
+适用于 PaperDesk Web v4.0-beta.2。下文命令从解压后的 `PaperDesk-Web-v4.0-beta.2-deploy.zip` 根目录执行。只有源码包时，先按 [README](README.md) 构建。部署包同时收录两个站点的成品目录、配置和源码。
 
 | 使用场景 | 选择 | 访问方式 |
 | --- | --- | --- |
@@ -13,9 +13,15 @@
 
 网站没有上传 PDF 的接口，无需 PHP、数据库及后端 PDF 软件。达到压缩目标所需的内存与耗时由访问者设备和文件决定。私密站的登录密码保护网页的访问。下载的文档仍由访问者自行保管。
 
+## 已部署站点如何升级
+
+- **Pages 直接上传**　进入原 Pages 项目，选择「Create a new deployment」和「Production」。拖入 `PaperDesk-Web-v4.0-beta.2-public.zip`，确认部署。ZIP 第一层直接包含 `index.html`。不要上传完整部署套件、源码包或外层文件夹。使用 Git 集成的 Pages 项目请走原构建流程，见[官方直接上传说明](https://developers.cloudflare.com/pages/get-started/direct-upload/)。
+- **Workers**　使用 `PaperDesk-Web-v4.0-beta.2-deploy.zip`，解压后沿用原有 Worker 名称、路由和认证配置。原来用密码模式的站点继续使用 `private-dist/` 和密码 Worker，保留 Secrets，按第 2 节重新部署。不要用公开站 ZIP 覆盖密码站。
+- **验证更新**　先保存未导出的文档。公开站点上线后联网打开一次，让浏览器获取新离线资源，关闭所有轻页标签页和已安装的轻页窗口后重新打开。在帮助中查看 `v4.0-beta.2`，用示例尝试右转、裁剪和导出。旧版在其他标签页中仍运行时，浏览器可能延后启用新缓存。
+
 ## 1　Cloudflare Pages 公开站
 
-1. 进入 Workers & Pages，创建 Pages 项目，选择直接上传静态资源。使用交付中的 `PaperDesk-Web-v4.0-beta-public.zip`，或选取 `dist/` 目录。ZIP 的第一层应当能看到 index.html、sw.js 和 engine/。
+1. 进入 Workers & Pages，创建 Pages 项目，选择直接上传静态资源。使用交付中的 `PaperDesk-Web-v4.0-beta.2-public.zip`，或选取 `dist/` 目录。ZIP 的第一层应当能看到 index.html、sw.js 和 engine/。
 2. 填写项目名并部署，打开平台给出的 HTTPS 网址。确认「用示例体验」可以生成 PDF，等到「已可离线使用」再试断网刷新。
 3. 可另加自定义域名。更新时选择同一项目创建新部署，重新上传完整资源。无需填写运行时环境变量。
 

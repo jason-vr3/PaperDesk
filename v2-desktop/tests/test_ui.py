@@ -25,6 +25,7 @@ class WindowTests(unittest.TestCase):
     def tearDown(self):
         self.window.saved_state = self.window.state()
         self.window.close()
+        self.window.deleteLater()
 
     def test_delete_undo_redo(self):
         self.window.delete()

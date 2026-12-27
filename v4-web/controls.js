@@ -17,7 +17,7 @@ function theme(){
   for(const b of $('themes').children)b.onclick=()=>{scheme=b.dataset.t;try{localStorage.setItem('paperdesk-theme',scheme)}catch{}applyTheme();theme()}
 }
 function help(){
-  dialog('轻页 PaperDesk Web',`<p>v4.0-beta · 作者 jason-vr3 · AI 辅助开发</p><h3>整理与导出</h3>
+  dialog('轻页 PaperDesk Web',`<p>v4.0-beta.2 · 作者 jason-vr3 · AI 辅助开发</p><h3>整理与导出</h3>
    <p>添加图片或 PDF，拖动缩略图排序。按住 Ctrl 或 Shift 多选，手机点缩略图的勾选框多选，双指缩放预览。通过「…」可移动、提取或插入指定页。</p>
    <p>「纸张」调整 A4 方向和边距。自动方向跟随内容，固定方向只改变纸张。导出可选全部、选中或指定页码。</p>
    <p>按 Ctrl+V 粘贴，Ctrl+D 复制页面，Ctrl+Z 撤销，Ctrl+S 导出。Ctrl 加滚轮缩放，双击预览可放大工作区。</p>

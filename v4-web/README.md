@@ -1,8 +1,15 @@
-# 轻页 PaperDesk Web v4.0-beta
+# 轻页 PaperDesk Web v4.0-beta.2
 
 [作者 jason-vr3](https://github.com/jason-vr3) · [AGPL-3.0-or-later](LICENSE) · [部署指南](DEPLOY.md) · [验证记录](VALIDATION.md) · [引擎说明](ENGINE.md)
 
 电脑、平板和手机上的 PDF 整理与压缩工具。文件在浏览器中处理，网站提供静态资源。无需登录即可使用公开版，私密部署可在站点入口设置密码。页面采用半透明层次、柔光和独立白纸预览，视觉参考 [Liquid Glass](https://liquidglass.onemorethink.dev/docs)。界面使用本项目的 CSS 和 SVG。
+
+## 此次更新
+
+- 裁剪时看到的是刚刚旋转后的方向。再次裁剪可继续调原选框，恢复原图会保留页面方向。
+- 办公质量约 150 DPI、质量 80，小文件约 80 DPI、质量 50。小文件适合屏幕阅读，重要扫描件建议先选办公质量。目标大小模式至多试算四轮。
+- 预览默认直接传递位图，快速翻页时跳过过时请求，滚出预加载范围的缩略图释放像素。界面样式、显示分辨率和默认无损导出保持不变。
+- 已有 Cloudflare Pages 直接上传项目可使用 `PaperDesk-Web-v4.0-beta.2-public.zip` 更新，见[升级步骤](DEPLOY.md)。
 
 ## 怎样使用
 

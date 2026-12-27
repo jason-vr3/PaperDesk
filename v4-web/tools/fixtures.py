@@ -24,7 +24,30 @@ if 'verify' not in sys.argv:
         doc.save(qa / '36.pdf')
         doc.save(qa / 'pass.pdf', encryption=pdf.PDF_ENCRYPT_AES_256,
                  user_pw='test', owner_pw='test')
-    print('Generated synthetic 36 page documents, photo and password-protected copy')
+    # Non-square quadrants make accidental mirrors and double rotation obvious.
+    corners = Image.new('RGB', (800, 500))
+    for i, rgb in enumerate(((240, 15, 15), (15, 220, 15), (15, 15, 235), (230, 212, 12))):
+        x, y = (i % 2) * 400, (i // 2) * 250
+        corners.paste(rgb, (x, y, x + 400, y + 250))
+    corners.save(qa / 'corners.png')
+    with pdf.open() as doc:
+        for angle in (0, 90):
+            p = doc.new_page(width=860, height=560)
+            p.insert_image((30, 30, 830, 530), filename=str(qa / 'corners.png'))
+            p.set_cropbox((30, 30, 830, 530))
+            p.set_rotation(angle)
+        doc.save(qa / 'corners.pdf', deflate=True)
+    with pdf.open() as doc:
+        scan = img.convert('L')
+        scan.save(qa / 'gray.jpg', quality=96)
+        p = doc.new_page(width=396, height=249)
+        xref = p.insert_image(p.rect, filename=str(qa / 'gray.jpg'))
+        # PyMuPDF may wrap a gray JPEG in an ICC profile. Test the plain
+        # DeviceGray path separately from the profiled RGB conversion path.
+        doc.xref_set_key(xref, 'ColorSpace', '/DeviceGray')
+        p.insert_text((30, 90), 'Searchable grayscale test', fontsize=16)
+        doc.save(qa / 'gray.pdf')
+    print('Generated synthetic 36 page documents, photo, rotation, gray and password fixtures')
 else:
     for variant in ['desktop', 'phone']:
         for mode, n in [('extract',2),('compress',3)]:
@@ -57,4 +80,24 @@ else:
         assert all(f'batch {i+1:02}' in p.get_text() for i,p in enumerate(doc))
         assert (qa / 'quick.pdf').stat().st_size < (qa / '36.pdf').stat().st_size
         print('Quick compression', (qa / '36.pdf').stat().st_size, (qa / 'quick.pdf').stat().st_size)
+    expected_colors = [(240,15,15),(15,15,235),(230,212,12),(15,220,15)]
+    for mode in ('desktop', 'phone'):
+        with pdf.open(qa / f'rotated-crops-{mode}.pdf') as doc:
+            assert len(doc) == 12
+            for i, page in enumerate(doc):
+                turn = (i % 4 + (i // 4 == 2)) % 4
+                w, h = (500,800) if turn % 2 else (800,500)
+                if i < 4:
+                    assert abs(page.rect.width / page.rect.height - (297/210 if w>h else 210/297)) < .001
+                else:
+                    assert abs(page.rect.width/w-.4)<.015 and abs(page.rect.height/h-.4)<.015, (i,page.rect)
+                pix = page.get_pixmap()
+                for dx,dy in ((.18,.18),(.82,.18),(.18,.82),(.82,.82),(.5,.5)):
+                    rgb = pix.pixel(int(pix.width*dx),int(pix.height*dy))
+                    assert max(abs(a-b) for a,b in zip(rgb,expected_colors[turn]))<6, (mode,i,rgb,turn)
+        print(mode,'12 cropped pages match the selected quadrant')
+    with pdf.open(qa / 'gray-small.pdf') as doc:
+        assert doc[0].get_images()[0][5]=='DeviceGray'
+        assert 'Searchable grayscale' in doc[0].get_text()
+        assert (qa/'gray-small.pdf').stat().st_size < (qa/'gray.pdf').stat().st_size
     print('PDF verification passed')

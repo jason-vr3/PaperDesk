@@ -28,6 +28,16 @@ A4 = (595.2756, 841.8898)
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff", ".webp"}
 
 
+def rotate_crop(crop, degrees):
+    """Rotate a normalized box clockwise in the visible page's coordinate space."""
+    x0, y0, x1, y1 = crop
+    if degrees % 90:
+        raise ValueError("裁剪只支持 90 度的整数倍旋转。")
+    for _ in range((degrees % 360) // 90):
+        x0, y0, x1, y1 = 1 - y1, x0, 1 - y0, x1
+    return tuple(round(max(0.0, min(1.0, value)), 7) for value in (x0, y0, x1, y1))
+
+
 @dataclass(frozen=True)
 class Page:
     source: str
@@ -88,28 +98,31 @@ class Library:
         from PIL import Image, ImageOps
 
         with Image.open(BytesIO(data)) as opened:
-            image = ImageOps.exif_transpose(opened)
-            image.load()
-            if image.mode in ("RGBA", "LA") or "transparency" in image.info:
-                rgba = image.convert("RGBA")
-                image = Image.new("RGB", rgba.size, "white")
-                image.paste(rgba, mask=rgba.getchannel("A"))
-            else:
-                image = image.convert("RGB")
             if opened.format == "JPEG" and opened.mode == "RGB" and opened.getexif().get(274, 1) == 1:
+                # Check for incomplete JPEGs at the decoder's smallest output
+                # scale, but embed the original full-resolution stream.
                 payload = data
+                w, h = opened.size
+                opened.draft("RGB", (1, 1))
+                opened.load()
             else:
+                ImageOps.exif_transpose(opened, in_place=True)
+                if opened.mode in ("RGBA", "LA") or "transparency" in opened.info:
+                    rgba = opened if opened.mode == "RGBA" else opened.convert("RGBA")
+                    image = Image.new("RGB", rgba.size, "white")
+                    image.paste(rgba, mask=rgba.getchannel("A"))
+                else:
+                    image = opened if opened.mode == "RGB" else opened.convert("RGB")
+                w, h = image.size
                 stream = BytesIO()
                 image.save(stream, format="PNG", compress_level=2)
                 payload = stream.getvalue()
-            doc = pdf.open()
+        with pdf.open() as doc:
             # Physical image dimensions are only used before fitting to A4.
-            w, h = image.size
             factor = min(1, 14400 / max(w, h))
             page = doc.new_page(width=max(1, w * factor), height=max(1, h * factor))
             page.insert_image(page.rect, stream=payload)
             data_pdf = doc.tobytes(deflate=True)
-            doc.close()
         items = [replace(p, is_image=True) for p in self.add_pdf(data_pdf, label)]
         self.origin_bytes[items[0].source] = len(data)
         return items
@@ -154,31 +167,41 @@ class Library:
 
     def compose_page(self, output: pdf.Document, item: Page, preserve: bool = False):
         source = self.source(item)
-        single = pdf.open()
+        if preserve and not item.is_image and item.crop == (0.0, 0.0, 1.0, 1.0):
+            output.insert_pdf(source, from_page=item.number, to_page=item.number)
+            if item.rotation:
+                page = output[-1]
+                page.set_rotation((page.rotation + item.rotation) % 360)
+            return
+        # MuPDF can place an unrotated source page directly and reuse its
+        # resources. Isolate pages with /Rotate before normalizing that flag.
+        number = item.number
+        single = None
         try:
-            single.insert_pdf(source, from_page=item.number, to_page=item.number)
-            if preserve and not item.is_image and item.crop == (0.0, 0.0, 1.0, 1.0):
-                single[0].set_rotation((single[0].rotation + item.rotation) % 360)
-                output.insert_pdf(single)
-                return
-            single[0].remove_rotation()
-            clip = item.visible(single[0].rect)
-            if clip.is_empty or not single[0].rect.contains(clip):
+            if source[number].rotation:
+                single = pdf.open()
+                single.insert_pdf(source, from_page=number, to_page=number)
+                single[0].remove_rotation()
+                source, number = single, 0
+            page = source[number]
+            clip = item.visible(page.rect)
+            if clip.is_empty or not page.rect.contains(clip):
                 raise ValueError("请重新选择裁剪范围。")
             w, h = self.page_size(item, preserve)
             margin = 0 if preserve and not item.is_image else item.margin * 72 / 25.4
             target = output.new_page(width=w, height=h)
-            if single[0].get_contents():
+            if page.get_contents():
                 target.show_pdf_page(
                     pdf.Rect(margin, margin, w - margin, h - margin),
-                    single,
-                    0,
+                    source,
+                    number,
                     keep_proportion=True,
                     clip=clip,
                     rotate=-item.rotation,
                 )
         finally:
-            single.close()
+            if single is not None:
+                single.close()
 
     def document(self, pages: list[Page], preserve=False):
         result = pdf.open()

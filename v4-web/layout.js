@@ -38,16 +38,41 @@ export function size(bytes){
   if(bytes<1024)return bytes+' B';
   return bytes<1048576?(bytes/1024).toFixed(1)+' KB':(bytes/1048576).toFixed(2)+' MB';
 }
+// The editor uses the rotated view; history, rendering and export share source coordinates.
+export function rotateBox({x,y,w,h},angle){
+  switch((angle%360+360)%360){
+    case 90:return {x:1-y-h,y:x,w:h,h:w};
+    case 180:return {x:1-x-w,y:1-y-h,w,h};
+    case 270:return {x:y,y:1-x-w,w:h,h:w};
+    case 0:return {x,y,w,h};
+    default:throw Error('旋转角度应为 90° 的倍数。');
+  }
+}
 export function cropEditor(canvas,img,page,select){
-  let box={...(page.crop||full)},drag=null;
-  const ctx=canvas.getContext('2d'), W=img.width,H=img.height;
-  const zoom=Math.min(1,(innerWidth-70)/W,Math.max(150,innerHeight*.54)/H,720/W);
-  canvas.width=W;canvas.height=H;canvas.style.width=W*zoom+'px';
-  function ratio(){const r=Number(select.value);return r?(page.rotation%180?1/r:r)*H/W:0}
+  const angle=page.rotation||0, swap=angle%180!==0;
+  const original=rotateBox(page.crop||full,angle);
+  let box=original,drag=null;
+  const ctx=canvas.getContext('2d'), W=swap?img.height:img.width,H=swap?img.width:img.height;
+  let zoom,frame=0;
+  function fit(){
+    zoom=Math.min(1,(innerWidth-70)/W,Math.max(150,innerHeight*.54)/H,720/W);
+    canvas.style.width=W*zoom+'px';
+    zoom=canvas.clientWidth/W||zoom;
+    paint()
+  }
+  canvas.width=W;canvas.height=H;
+  const aspect=swap?page.width/page.height:page.height/page.width;
+  function ratio(){return Number(select.value)*aspect}
   function paint(){
-    ctx.drawImage(img,0,0);ctx.fillStyle='rgba(9,22,49,.53)';ctx.fillRect(0,0,W,H);
+    ctx.save();
+    ctx.translate(W/2,H/2);
+    ctx.rotate(angle*Math.PI/180);
+    ctx.drawImage(img,-img.width/2,-img.height/2);
+    ctx.restore();
     const {x,y,w,h}=box,l=x*W,t=y*H,a=w*W,b=h*H;
-    ctx.drawImage(img,l,t,a,b,l,t,a,b);ctx.strokeStyle='#fff';ctx.lineWidth=1.8/zoom;ctx.strokeRect(l,t,a,b);
+    ctx.fillStyle='rgba(9,22,49,.53)';
+    ctx.beginPath();ctx.rect(0,0,W,H);ctx.rect(l,t,a,b);ctx.fill('evenodd');
+    ctx.strokeStyle='#fff';ctx.lineWidth=1.8/zoom;ctx.strokeRect(l,t,a,b);
     ctx.strokeStyle='#ffffffb8';ctx.lineWidth=.7/zoom;
     for(let k of [1/3,2/3]){
       ctx.beginPath();ctx.moveTo(l+a*k,t);ctx.lineTo(l+a*k,t+b);ctx.moveTo(l,t+b*k);ctx.lineTo(l+a,t+b*k);ctx.stroke()
@@ -59,13 +84,14 @@ export function cropEditor(canvas,img,page,select){
   }
   const loc=e=>{let r=canvas.getBoundingClientRect();return [clamp((e.clientX-r.left)/r.width,0,1),clamp((e.clientY-r.top)/r.height,0,1)]};
   canvas.onpointerdown=e=>{
+    if(!e.isPrimary)return;
     const [a,b]=loc(e),{x,y,w,h}=box,dx=a>x+w/2,dy=b>y+h/2;
     const hit=Math.abs(a-x-(dx?w:0))*W*zoom<24&&Math.abs(b-y-(dy?h:0))*H*zoom<24;
     drag={a,b,start:box,move:!hit&&a>=x&&a<=x+w&&b>=y&&b<=y+h,ox:hit?x+(dx?0:w):a,oy:hit?y+(dy?0:h):b};
     canvas.setPointerCapture(e.pointerId)
   };
   canvas.onpointermove=e=>{
-    if(!drag)return;
+    if(!drag||!e.isPrimary)return;
     const [a,b]=loc(e),{ox,oy,start}=drag;
     if(drag.move)box={...start,x:clamp(start.x+a-drag.a,0,1-start.w),y:clamp(start.y+b-drag.b,0,1-start.h)};
     else{
@@ -74,7 +100,7 @@ export function cropEditor(canvas,img,page,select){
       if(r){w=Math.min(Math.max(w,h*r),signX>0?1-ox:ox,(signY>0?1-oy:oy)*r);h=w/r}
       if(w*W*zoom>12&&h*H*zoom>12)box={x:ox+(signX<0?-w:0),y:oy+(signY<0?-h:0),w,h}
     }
-    paint()
+    if(!frame)frame=requestAnimationFrame(()=>{frame=0;paint()})
   };
   canvas.onlostpointercapture=canvas.onpointercancel=()=>drag=null;
   select.onchange=()=>{
@@ -82,6 +108,21 @@ export function cropEditor(canvas,img,page,select){
     const w=Math.min(box.w,box.h*r),h=w/r;
     box={x:box.x+(box.w-w)/2,y:box.y+(box.h-h)/2,w,h};paint()
   };
-  paint();
-  return {value:()=>box,reset:()=>{box={...full};select.value='0';paint()}};
+  fit();
+  window.addEventListener('resize',fit);
+  return {
+    value(){
+      if(box===original)return page.crop||full;
+      const c=rotateBox(box,-angle);
+      // Quarter turns can introduce tiny negative values at the far edge.
+      return {...c,x:clamp(c.x,0,1-c.w),y:clamp(c.y,0,1-c.h)}
+    },
+    reset(){box={...full};select.value='0';paint()},
+    dispose(){
+      window.removeEventListener('resize',fit);
+      cancelAnimationFrame(frame);
+      canvas.width=canvas.height=1;
+      img.close()
+    }
+  };
 }
