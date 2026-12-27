@@ -117,6 +117,13 @@ def run(directory, start):
     window.apply_edit([30], crop=crop.value())
     assert window.pages[30].crop != (0, 0, 1, 1)
     crop.close()
+    window.copy_pages()
+    window.paste()
+    assert len(window.pages) == 32
+    assert window.pages[31].rotation == 90
+    assert window.pages[31].crop == window.pages[30].crop
+    assert window.pages[31].uid != window.pages[30].uid
+    window.undo()
     window.undo()
     window.undo()
     window.set_orientation("portrait")
@@ -169,6 +176,7 @@ def run(directory, start):
                 "checks": [
                     "import subprocess",
                     "paste",
+                    "rotated and cropped page copy",
                     "mixed A4",
                     "crop",
                     "fixed paper",

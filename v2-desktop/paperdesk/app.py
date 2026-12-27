@@ -287,6 +287,8 @@ class Window(QMainWindow):
         super().__init__()
         self.library = Library()
         self.pages = []
+        self.copied_pages = ()
+        self.copied_sources = {}
         self.undo_stack = []
         self.redo_stack = []
         self.saved_state = ((), False)
@@ -337,7 +339,8 @@ class Window(QMainWindow):
         name.setSpacing(0)
         self.brand = label('轻页 <span style="font-size:15px">PaperDesk</span>', "brand")
         name.addWidget(self.brand)
-        name.addWidget(label(f"Desktop  ·  v{__version__}", "caption"))
+        self.version_label = label(f"Desktop  ·  v{__version__}", "caption")
+        name.addWidget(self.version_label)
         header.addLayout(name)
         self.doc_title = DocumentTitle()
         header.addWidget(self.doc_title, 1)
@@ -443,7 +446,7 @@ class Window(QMainWindow):
         self.button_holder = QHBoxLayout()
         self.button_holder.addStretch()
         self.button(self.button_holder, "选择文件", self.open_files, "plus", role="primary")
-        self.button(self.button_holder, "粘贴图片", self.paste, "paste")
+        self.empty_paste = self.button(self.button_holder, "粘贴图片", self.paste, "paste")
         self.button_holder.addStretch()
         empty_box.addLayout(self.button_holder)
         empty_box.addWidget(
@@ -518,6 +521,7 @@ class Window(QMainWindow):
         foot.addWidget(self.signature)
         layout.addLayout(foot)
         self.list.itemSelectionChanged.connect(self.update_actions)
+        QApplication.clipboard().dataChanged.connect(self.clear_page_copy)
         self.list.currentRowChanged.connect(self.current_changed)
         self.list.moved.connect(self.reordered)
         self.list.dropped.connect(self.import_files)
@@ -536,6 +540,7 @@ class Window(QMainWindow):
             ("Ctrl+0", lambda: self.zoom_chosen(0)),
             ("Ctrl+1", lambda: self.zoom_chosen(2)),
             ("Ctrl+A", self.list.selectAll),
+            ("Ctrl+C", self.copy_pages),
             ("Ctrl+Y", self.redo),
             ("PgUp", lambda: self.jump(-1)),
             ("PgDown", lambda: self.jump(1)),
@@ -652,7 +657,8 @@ class Window(QMainWindow):
             "关于轻页",
             f"轻页 PaperDesk Desktop  v{__version__}\n作者  {__author__}\n{__url__}\n\n"
             "本项目通过 AI 辅助完成（OpenAI Codex）。\nAGPL-3.0-or-later   ·   Qt 5 / PyQt5 / PyMuPDF / Pillow\n\n"
-            "Ctrl+O 添加    Ctrl+V 粘贴    Ctrl+D 复制    Delete 删除\n"
+            "Ctrl+O 添加    Ctrl+C 复制页面    Ctrl+V 粘贴\n"
+            "Ctrl+D 就地生成副本    Delete 删除\n"
             "Ctrl+L / R 左右旋转    Alt+↑ / ↓ 移动    Ctrl+G 跳页\n"
             "Ctrl+滚轮缩放    拖动平移    双击切换整页 / 宽度\n"
             "Ctrl+S 导出    Ctrl+Shift+S 提取所选    Ctrl+Z 撤销\n\n"
@@ -874,13 +880,45 @@ class Window(QMainWindow):
             self.render_preview()
             self.update_actions()
 
+    def set_paste_label(self, title):
+        for button in (self.paste_button, self.empty_paste):
+            button.setText(title)
+            button.setAccessibleName(title)
+            button.setToolTip(f"{title}  ·  Ctrl+V")
+
+    def clear_page_copy(self):
+        # An external copy takes priority. Do not inspect or replace its content.
+        if self.copied_pages:
+            self.copied_pages = ()
+            self.copied_sources = {}
+            self.set_paste_label("粘贴图片")
+            if not self.closing:
+                self.update_status()
+
+    def copy_pages(self):
+        """Keep immutable page edits and shared source bytes in this window only."""
+        chosen = self.selected()
+        if not chosen or self.busy:
+            return
+        self.copied_pages = tuple(self.pages[i] for i in chosen)
+        # The last reference may otherwise disappear after deletion, undo or
+        # history eviction. Keep no live PDF handles or full-page bitmaps.
+        self.copied_sources = self.library.payload(self.copied_pages)
+        self.set_paste_label("粘贴页面")
+        self.page_label.setText(f"已复制 {len(chosen)} 页  ·  选择插入位置后按 Ctrl+V 粘贴")
+
+    def insert_copies(self, pages):
+        chosen = self.selected()
+        pos = chosen[-1] + 1 if chosen else len(self.pages)
+        copies = [replace(p, uid=uuid.uuid4().hex) for p in pages]
+        self.checkpoint()
+        self.pages[pos:pos] = copies
+        self.rebuild(pos, range(pos, pos + len(copies)))
+
     def duplicate(self):
         chosen = self.selected()
         if chosen:
-            self.checkpoint()
-            pos = chosen[-1] + 1
-            self.pages[pos:pos] = [replace(self.pages[i], uid=uuid.uuid4().hex) for i in chosen]
-            self.rebuild(pos, range(pos, pos + len(chosen)))
+            self.insert_copies(self.pages[i] for i in chosen)
 
     def delete(self):
         chosen = set(self.selected())
@@ -941,11 +979,15 @@ class Window(QMainWindow):
             m.addSeparator()
             m.addAction("向左旋转 90°", lambda: self.rotate(-90))
             m.addAction("向右旋转 90°", lambda: self.rotate(90))
-            m.addAction("复制页面\tCtrl+D", self.duplicate)
+            m.addAction("复制页面\tCtrl+C", self.copy_pages)
+            m.addAction("就地生成副本\tCtrl+D", self.duplicate)
             if len(self.selected()) == 1:
                 m.addAction("裁剪可见区域…", self.crop)
             m.addAction("提取所选页面…\tCtrl+Shift+S", lambda: self.export("lossless", True))
             m.addAction("删除页面\tDelete", self.delete)
+        if self.copied_pages:
+            m.addSeparator()
+            m.addAction("粘贴页面\tCtrl+V", self.paste)
         m.exec_(self.list.viewport().mapToGlobal(point))
         m.deleteLater()
 
@@ -1254,6 +1296,12 @@ class Window(QMainWindow):
         self.rebuild(pos)
 
     def paste(self):
+        if self.busy:
+            return
+        if self.copied_pages:
+            self.library.register(self.copied_sources)
+            self.insert_copies(self.copied_pages)
+            return
         clipboard = QApplication.clipboard()
         mime = clipboard.mimeData()
         if not mime:
@@ -1386,6 +1434,7 @@ class Window(QMainWindow):
 
     def new_document(self):
         if self.can_discard():
+            self.clear_page_copy()
             self.library.close()
             self.pages = []
             self.undo_stack.clear()
@@ -1403,6 +1452,7 @@ class Window(QMainWindow):
             e.ignore()
             return
         self.closing = True
+        self.clear_page_copy()
         self.render_timer.stop()
         self.thumb_timer.stop()
         if self.settings:

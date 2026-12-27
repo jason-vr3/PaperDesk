@@ -115,8 +115,9 @@ namespace PaperDesk
             Text("Status").ToolTip = s;
         }
 
-        public Workbench()
+        public Workbench(IClipboardSource clipboardSource = null)
         {
+            clipboard = clipboardSource ?? new WindowsClipboard();
             var asm = Assembly.GetExecutingAssembly();
             using (var stream = asm.GetManifestResourceStream("MainWindow.xaml"))
                 View = (Window)XamlReader.Load(stream);
@@ -138,6 +139,7 @@ namespace PaperDesk
             View.Closed += (s, e) =>
             {
                 closing = true;
+                copiedPages = null;
                 revision++;
                 resize.Stop();
                 if (thumbJobs != null)
@@ -153,7 +155,7 @@ namespace PaperDesk
             };
             Wire("Add", () => Choose(false), "添加图片或 PDF  ·  Ctrl+O");
             Wire("OpenHere", () => Choose(false));
-            Wire("Paste", Paste, "Ctrl+V");
+            Wire("Paste", Paste, "粘贴已复制的页面、图片或文件  ·  Ctrl+V");
             Wire("PasteHere", Paste);
             Wire("Export", () => ExportDialog(false, 0), "Ctrl+S");
             Wire("Compress", () => ExportDialog(true, 0), "压缩现有 PDF 或图片");
@@ -163,7 +165,7 @@ namespace PaperDesk
             Wire("Left", () => Rotate(-1), "逆时针 90°  ·  Ctrl+L");
             Wire("Right", () => Rotate(1), "顺时针 90°  ·  Ctrl+R");
             Wire("Crop", Crop, "按当前方向裁剪图片或 PDF 页面");
-            Wire("Duplicate", Duplicate, "Ctrl+D");
+            Wire("Duplicate", Duplicate, "直接创建副本  ·  Ctrl+D。按 Ctrl+C 可复制页面，稍后粘贴。");
             Wire("Delete", Delete, "Delete");
             Wire("Up", () => Move(-1), "Alt+↑");
             Wire("Down", () => Move(1), "Alt+↓");

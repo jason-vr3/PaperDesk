@@ -17,11 +17,12 @@ function theme(){
   for(const b of $('themes').children)b.onclick=()=>{scheme=b.dataset.t;try{localStorage.setItem('paperdesk-theme',scheme)}catch{}applyTheme();theme()}
 }
 function help(){
-  dialog('轻页 PaperDesk Web',`<p>v4.0-beta.2 · 作者 jason-vr3 · AI 辅助开发</p><h3>整理与导出</h3>
+  dialog('轻页 PaperDesk Web',`<p>${esc($('version').textContent)} · 作者 jason-vr3 · AI 辅助开发</p><h3>整理与导出</h3>
    <p>添加图片或 PDF，拖动缩略图排序。按住 Ctrl 或 Shift 多选，手机点缩略图的勾选框多选，双指缩放预览。通过「…」可移动、提取或插入指定页。</p>
    <p>「纸张」调整 A4 方向和边距。自动方向跟随内容，固定方向只改变纸张。导出可选全部、选中或指定页码。</p>
-   <p>按 Ctrl+V 粘贴，Ctrl+D 复制页面，Ctrl+Z 撤销，Ctrl+S 导出。Ctrl 加滚轮缩放，双击预览可放大工作区。</p>
-   <h3>隐私与开源</h3><p>文件只在当前浏览器内处理，不上传、无遥测。关闭或刷新会丢失未下载的编辑内容。访问网站时服务器仍会收到常规网页请求。</p>
+   <p>Ctrl+C 复制所选页，Ctrl+V 在选区后粘贴，保留复制时的旋转、裁剪和排版。页面仅可在当前标签页粘贴，新建或刷新后失效。Ctrl+D 直接创建副本。</p>
+   <p>Ctrl+V 也可粘贴外部图片，Ctrl+Z 撤销，Ctrl+S 导出。Ctrl 加滚轮缩放，双击预览可放大工作区。</p>
+   <h3>隐私与开源</h3><p>文件只在当前浏览器内处理，不上传、无遥测。关闭或刷新会丢失未下载的编辑内容。首页会从本站的 Cloudflare 接口读取访问 IP，使用 VPN 或代理时显示出口地址。应用不保存 IP。</p>
    <p><a href="./PaperDesk-Web-source.zip" download>下载本版本源码</a> · <a href="./LICENSE" target="_blank">AGPL-3.0-or-later</a> · <a href="./LUCIDE-LICENSE.txt" target="_blank">Lucide</a> · <a href="./engine/vendor/LICENSE" target="_blank">MuPDF.js</a></p>
    <div class="dfoot">${button('theme','外观与离线使用')}${button('close','知道了','','primary')}</div>`)
 }
@@ -109,6 +110,31 @@ window.addEventListener('keydown',safe(async e=>{
 }));
 window.addEventListener('beforeunload',e=>{if(dirty&&pages.length){e.preventDefault();e.returnValue=''}});
 homeMode(false);
+// Cloudflare serves this path at the edge, including on custom domains.
+// The optional label stays out of document views, exports and offline caches.
+const accessIP=$('accessIP');
+let ipRequest;
+async function refreshIP(){
+  ipRequest?.abort();
+  accessIP.hidden=true;accessIP.textContent='';
+  if(location.protocol!=='https:'||!navigator.onLine)return;
+  const request=ipRequest=new AbortController();
+  const timer=setTimeout(()=>request.abort(),4000);
+  try{
+    const res=await fetch('/cdn-cgi/trace',{signal:request.signal,credentials:'omit',
+      redirect:'error',cache:'no-store',referrerPolicy:'no-referrer'});
+    if(!res.ok||!res.headers.get('content-type')?.startsWith('text/plain'))return;
+    const ip=(await res.text()).match(/^ip=([a-fA-F0-9:.]{2,45})$/m)?.[1];
+    if(!ip||request.signal.aborted)return;
+    if(ip.includes(':'))new URL('https://['+ip+']/'); // Reject malformed IPv6.
+    else if(!/^\d{1,3}(?:\.\d{1,3}){3}$/.test(ip)||ip.split('.').some(n=>+n>255))return;
+    accessIP.textContent='IP '+ip;accessIP.hidden=false
+  }catch{/* Offline, non-Cloudflare hosts and restricted networks need no prompt. */}
+  finally{clearTimeout(timer)}
+}
+window.addEventListener('pageshow',refreshIP);
+window.addEventListener('online',refreshIP);
+window.addEventListener('offline',refreshIP);
 if('serviceWorker' in navigator&&window.isSecureContext){
   navigator.serviceWorker.register('./sw.js',{scope:'./'}).then(()=>navigator.serviceWorker.ready).then(async()=>{
     const keys=await caches.keys();

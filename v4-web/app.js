@@ -7,6 +7,7 @@ const esc=v=>String(v).replace(/[<>&"']/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;'
 const getAct=a=>document.querySelector(`[data-act="${a}"]`);
 document.querySelectorAll('[data-i]').forEach(i=>i.outerHTML=icons[i.dataset.i]||'');
 let seq=0,pages=[],selected=new Set(),current=0,anchor=0,undo=[],redo=[],preserve=false,dirty=false,zoom='fit',compressMode=false;
+let pageClip=null;
 let sourceInfo=new Map(),lastResult=null,controller=null,previewSeq=0,dropAt=-1,askInsert=false,flashTimer,jobId=0;
 const isMobile=()=>matchMedia('(max-width:740px)').matches;
 const selection=()=>pages.filter(p=>selected.has(p.id));
@@ -65,7 +66,7 @@ function restore(from,to){
   to.push(take());({pages,current,selected,preserve,dirty}=from.pop());anchor=current;refresh();
 }
 function releaseUnused(){
-  const live=new Set();
+  const live=new Set(pageClip?.pages.map(p=>p.sourceId));
   for(const state of [...undo,...redo,{pages}]){
     for(const p of state.pages)live.add(p.sourceId);
     if(live.size===sourceInfo.size)return
@@ -76,7 +77,7 @@ function releaseUnused(){
   }
 }
 function reset(){
-  askInsert=false;$('picker').value='';$('camera').value='';
+  pageClip=null;askInsert=false;$('picker').value='';$('camera').value='';
   close();pages=[];selected.clear();current=anchor=0;undo=[];redo=[];preserve=dirty=false;zoom='fit';discardOutput();
   for(const key of cache.keys())evict(key);
   releaseUnused();document.body.classList.remove('expanded');homeMode(false);refresh()
@@ -109,8 +110,12 @@ function edit(fn){
   const next=pages.map(p=>selected.has(p.id)?fn(p):p);
   history();setPages(next,current,next.filter(p=>selected.has(p.id)))
 }
-function duplicate(){
-  const copies=selection().map(p=>({...p,id:++seq})),idx=pages.findLastIndex(p=>selected.has(p.id))+1;
+// Share the immutable source with the original, never its editable page state.
+function clonePage(p){return {...p,crop:p.crop?{...p.crop}:null}}
+function duplicate(items=selection()){
+  if(!items.length)return;
+  const copies=items.map(p=>({...clonePage(p),id:++seq}));
+  const idx=pages.findLastIndex(p=>selected.has(p.id))+1;
   history();setPages([...pages.slice(0,idx),...copies,...pages.slice(idx)],idx,copies)
 }
 function remove(){

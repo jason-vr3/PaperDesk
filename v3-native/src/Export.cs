@@ -314,7 +314,7 @@ namespace PaperDesk
                     writer.SetFullCompression();
                     writer.CompressionLevel = 9;
                     writer.CloseStream = false;
-                    doc.AddCreator("PaperDesk Native v3.0-beta.2 / jason-vr3");
+                    doc.AddCreator("PaperDesk Native v3.0-beta.3 / jason-vr3");
                     doc.Open();
                     int done = 0;
                     foreach (var p in pages)

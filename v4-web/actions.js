@@ -56,19 +56,57 @@ $('picker').onchange=safe(e=>{
 });
 $('picker').oncancel=()=>{askInsert=false};
 $('camera').onchange=safe(e=>add(e.target.files));
+function clipboardBlocked(e){
+  return e.defaultPrevented||controller||pop.open||
+    e.target.closest?.('input:not([type=checkbox]),select,textarea,[contenteditable]')
+}
+// Native copy/paste events work without async clipboard permission. Only an opaque
+// text marker leaves this tab. Never put source bytes, names or hidden PDF areas
+// on the system clipboard. A new external copy must win over a previous page copy.
+window.addEventListener('copy',safe(e=>{
+  if(clipboardBlocked(e)||!pages.length||!e.clipboardData||window.getSelection()?.isCollapsed===false)return;
+  const items=selection().map(clonePage);
+  if(!items.length)return;
+  const marker='PaperDesk · 仅可在原标签页粘贴 · '+Array.from(crypto.getRandomValues(new Uint32Array(4)),v=>v.toString(16).padStart(8,'0')).join('');
+  e.clipboardData.setData('text/plain',marker);
+  e.preventDefault();
+  pageClip={marker,pages:items};releaseUnused();
+  flash('已复制 '+items.length+' 页，按 Ctrl+V 粘贴')
+}));
+function pastePages(text){
+  if(!pageClip)return false;
+  if(text===pageClip.marker){
+    duplicate(pageClip.pages);
+    flash('已粘贴 '+pageClip.pages.length+' 页');
+    return true
+  }
+  pageClip=null;releaseUnused();
+  return false
+}
 async function paste(){
+  let files=[],marker='';
   try{
-    const contents=await navigator.clipboard.read();
-    for(const item of contents){
-      const t=item.types.find(type=>type.startsWith('image/'));
-      if(t)return await add([new File([await item.getType(t)],'粘贴图片.'+t.split('/')[1],{type:t})])
+    for(const item of await navigator.clipboard.read()){
+      const type=item.types.find(t=>t.startsWith('image/')||t==='application/pdf');
+      if(type){
+        const name=type==='application/pdf'?'粘贴文档.pdf':'粘贴图片.'+type.split('/')[1];
+        files.push(new File([await item.getType(type)],name,{type}))
+      }else if(pageClip&&item.types.includes('text/plain')){
+        const text=await item.getType('text/plain');
+        if(text.size<256)marker=await text.text()
+      }
     }
-  }catch{}
-  flash('请先复制图片，再按 Ctrl+V 粘贴。也可以直接选择文件。')
+  }catch{return flash('浏览器无法直接读取剪贴板，请按 Ctrl+V 粘贴。')}
+  if(controller||pop.open)return;
+  if(pastePages(files.length?'':marker))return;
+  if(files.length)return add(files);
+  flash('请先复制图片或在当前标签页复制页面，再按 Ctrl+V 粘贴。')
 }
 window.addEventListener('paste',safe(async e=>{
-  if(pop.open||controller||e.target.matches('input,textarea'))return;
-  const files=[...e.clipboardData.files].filter(f=>/^(image\/|application\/pdf)/.test(f.type));
+  if(clipboardBlocked(e)||!e.clipboardData)return;
+  const data=e.clipboardData;
+  const files=[...data.files].filter(f=>/^(image\/|application\/pdf)/.test(f.type));
+  if(pastePages(!files.length&&pageClip?data.getData('text/plain'):'')){e.preventDefault();return}
   if(files.length){e.preventDefault();await add(files)}
 }));
 let depth=0;

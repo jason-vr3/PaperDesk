@@ -436,7 +436,7 @@ async function compose(inputs, pages, options, setting, progress) {
         fraction => progress(0.66 + fraction * 0.25, "正在压缩内嵌图片")) || hasImages;
     }
     progress(0.93, "正在生成 PDF");
-    out.setMetaData("info:Creator", "PaperDesk Web v4.0-beta.2 / jason-vr3");
+    out.setMetaData("info:Creator", "PaperDesk Web v4.0-beta.3 / jason-vr3");
     const saved = out.saveToBuffer("compress,compress-images,compress-fonts,garbage=deduplicate");
     try { return { file: new Blob([saved.asUint8Array()], { type: "application/pdf" }), hasImages }; }
     finally { saved.destroy(); }

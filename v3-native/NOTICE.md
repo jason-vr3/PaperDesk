@@ -1,6 +1,6 @@
 # 开源声明
 
-Copyright © 2026 jason-vr3。轻页 PaperDesk Native v3.0-beta.2 使用 GNU Affero General Public License version 3，按现状提供，无任何担保。代码、界面和测试由 OpenAI Codex 辅助完成。应用图标沿用 PaperDesk 项目。
+Copyright © 2026 jason-vr3。轻页 PaperDesk Native v3.0-beta.3 使用 GNU Affero General Public License version 3，按现状提供，无任何担保。代码、界面和测试由 OpenAI Codex 辅助完成。应用图标沿用 PaperDesk 项目。
 
 ## 随包组件
 
@@ -8,4 +8,4 @@ Copyright © 2026 jason-vr3。轻页 PaperDesk Native v3.0-beta.2 使用 GNU Aff
 - [BouncyCastle.Cryptography 2.7.0](https://www.nuget.org/packages/BouncyCastle.Cryptography/2.7.0)，iTextSharp 读取受保护文档的依赖，许可及版权见 licenses/BouncyCastle。
 - [PDFium](https://pdfium.googlesource.com/pdfium/) 159.0.8149.0，PDF 预览引擎。Windows x64 二进制取自 [pypdfium2 5.15.2](https://pypi.org/project/pypdfium2/5.15.2/)，只使用 pdfium.dll，不包含 Python 运行时。组件版权、许可证和版本信息见 licenses/PDFium。
 
-可执行包随附上述许可文本。源码包的构建脚本会下载各组件并展开许可文本。再分发时请保留本声明、许可证和相应源代码获取方式，项目源码包为同版本的 PaperDesk-Native-v3.0-beta.2-source.zip。
+可执行包随附上述许可文本。源码包的构建脚本会下载各组件并展开许可文本。再分发时请保留本声明、许可证和相应源代码获取方式，项目源码包为同版本的 PaperDesk-Native-v3.0-beta.3-source.zip。

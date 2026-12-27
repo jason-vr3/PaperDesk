@@ -61,11 +61,11 @@
       <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
         <Image x:Name="Logo" Width="42" Height="42" Margin="0,0,10,0" RenderOptions.BitmapScalingMode="HighQuality"/>
         <StackPanel><TextBlock FontSize="19" FontWeight="Bold">轻页 <Run FontSize="15">PaperDesk</Run></TextBlock>
-        <TextBlock Style="{StaticResource Soft}" FontSize="11">Native  ·  v3.0 beta.2</TextBlock></StackPanel>
+        <TextBlock x:Name="Version" Style="{StaticResource Soft}" FontSize="11">Native  ·  v3.0-beta.3</TextBlock></StackPanel>
       </StackPanel>
       <TextBlock x:Name="DocTitle" Grid.Column="1" Style="{StaticResource Soft}" FontSize="13" TextTrimming="CharacterEllipsis" Margin="16,0" HorizontalAlignment="Center"/>
       <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-        <Button x:Name="Add" Content="＋ 添加文件"/><Button x:Name="Paste" Content="粘贴图片"/>
+        <Button x:Name="Add" Content="＋ 添加文件"/><Button x:Name="Paste" Content="粘贴"/>
         <Button x:Name="Compress" Content="压缩 PDF"/><Button x:Name="Export" Style="{StaticResource MainButton}" Content="导出 PDF  ›"/>
         <Button x:Name="Menu" Content="•••" ToolTip="更多操作与主题" FontWeight="Bold"/>
       </StackPanel>
@@ -127,7 +127,7 @@
                 </Grid>
                 <TextBlock FontSize="21" FontWeight="SemiBold" HorizontalAlignment="Center" Text="把图片或 PDF 拖到这里"/>
                 <TextBlock Style="{StaticResource Soft}" Text="合并、裁剪、压缩，所有处理都在本机完成" HorizontalAlignment="Center" Margin="0,9,0,24"/>
-                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"><Button x:Name="OpenHere" Content="选择文件" Style="{StaticResource MainButton}"/><Button x:Name="PasteHere" Content="粘贴图片   Ctrl+V"/></StackPanel>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"><Button x:Name="OpenHere" Content="选择文件" Style="{StaticResource MainButton}"/><Button x:Name="PasteHere" Content="粘贴   Ctrl+V"/></StackPanel>
               </StackPanel>
             </Border>
           </Grid>

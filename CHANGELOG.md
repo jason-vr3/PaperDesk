@@ -1,8 +1,16 @@
 # 更新记录
 
+## 2026-12-27 第二次更新 · 复制页面、版本号与访问 IP
+
+[下载 2026.12.27-2](https://github.com/jason-vr3/PaperDesk/releases/tag/2026.12.27-2) · [验证记录](VALIDATION.md)
+
+- Desktop v2.0-beta.4、Native v3.0-beta.3 和 Web v4.0-beta.3 支持 Ctrl+C 复制选中页、Ctrl+V 在目标选区后插入。副本保留复制时的旋转、裁剪、纸张方向和边距。支持多选、重复粘贴与撤销。工具栏「复制」和 Ctrl+D 继续直接生成副本。
+- 复制的页面仅在当前窗口或浏览器标签页内有效，新建文档后清空。复制新的外部图片后可以正常粘贴图片。整份 PDF 是否保留原尺寸仍由当前文档统一控制。
+- 首页左上角显示版本号。网页版可显示 Cloudflare 看到的访问 IP，编辑时隐藏。访问地址只取自本站，不额外请求第三方网站。见[部署指南](v4-web/DEPLOY.md)。
+
 ## 2026-12-27 · 旋转后裁剪、压缩和预览优化
 
-[下载本次更新](https://github.com/jason-vr3/PaperDesk/releases/tag/2026.12.27) · [测试结果](VALIDATION.md)
+[下载本次更新](https://github.com/jason-vr3/PaperDesk/releases/tag/2026.12.27) · [测试结果](https://github.com/jason-vr3/PaperDesk/blob/2026.12.27/VALIDATION.md)
 
 - 三个版本均按当前画面方向裁剪。对 PDF 自带的旋转和编辑时追加的旋转分别处理。重新进入裁剪时仍可调整已有选框。
 - 办公质量调整为约 150 DPI、质量 80，小文件约 80 DPI、质量 50。图片密集的扫描件通常差异更明显。默认无损导出和可搜索文字保留。

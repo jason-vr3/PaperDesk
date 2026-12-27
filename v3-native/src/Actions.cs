@@ -18,8 +18,34 @@ using Microsoft.Win32;
 
 namespace PaperDesk
 {
+    // Only the Windows clipboard change counter is needed for page copies. Source
+    // files and cropped-away content are never placed on the system clipboard.
+    internal interface IClipboardSource
+    {
+        uint Sequence { get; }
+        string[] Files();
+        BitmapSource Image();
+    }
+
+    internal sealed class WindowsClipboard : IClipboardSource
+    {
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        static extern uint GetClipboardSequenceNumber();
+
+        public uint Sequence { get { return GetClipboardSequenceNumber(); } }
+        public string[] Files()
+        {
+            return Clipboard.ContainsFileDropList() ? Clipboard.GetFileDropList().Cast<string>().ToArray() : null;
+        }
+        public BitmapSource Image() { return Clipboard.GetImage(); }
+    }
+
     internal sealed partial class Workbench
     {
+        readonly IClipboardSource clipboard;
+        Sheet[] copiedPages;
+        uint copiedAt;
+
         public void Commit(Project next, IEnumerable<int> indices)
         {
             undo.Add(Doc);
@@ -66,16 +92,36 @@ namespace PaperDesk
             Edit(p => p.Rotate(step));
         }
 
-        public void Duplicate()
+        void InsertCopies(IEnumerable<Sheet> pages)
+        {
+            // Sheet.Copy clones all edit state but shares immutable source bytes.
+            // Allocate fresh identities on every paste, including repeated pastes.
+            var copies = pages.Select(p => p.Copy(true)).ToList();
+            var ids = Selection();
+            int start = ids.Length == 0 ? Doc.Sheets.Count : ids.Last() + 1;
+            var next = Doc.Clone();
+            next.Sheets.InsertRange(start, copies);
+            Commit(next, Enumerable.Range(start, copies.Count));
+        }
+
+        void CopyPages()
         {
             var ids = Selection();
             if (ids.Length == 0)
+            {
+                Say("请先选中要复制的页面。");
                 return;
-            var next = Doc.Clone();
-            int start = ids.Last() + 1;
-            var copies = ids.Select(i => Doc.Sheets[i].Copy(true)).ToList();
-            next.Sheets.InsertRange(start, copies);
-            Commit(next, Enumerable.Range(start, ids.Length));
+            }
+            copiedAt = clipboard.Sequence;
+            copiedPages = ids.Select(i => Doc.Sheets[i].Copy()).ToArray();
+            Say("已复制 " + copiedPages.Length + " 页  ·  在轻页中按 Ctrl+V 粘贴到所选页之后");
+        }
+
+        public void Duplicate()
+        {
+            var ids = Selection();
+            if (ids.Length != 0)
+                InsertCopies(ids.Select(i => Doc.Sheets[i]));
         }
 
         public void Delete()
@@ -107,13 +153,14 @@ namespace PaperDesk
             Commit(next, ids.Select(i => i + by));
         }
 
-        void New()
+        internal void New()
         {
             if (clean != Doc && Doc.Sheets.Count > 0 && !PanelDialog.Confirm(View, "新建文档", "当前有未导出的更改。继续新建将清空页面和撤销历史。", "放弃并新建"))
                 return;
             Doc = new Project();
             clean = Doc;
             zoom = 0;
+            copiedPages = null;
             cache.Clear();
             cacheOrder.Clear();
             undo.Clear();
@@ -209,16 +256,27 @@ namespace PaperDesk
         {
             try
             {
-                if (Clipboard.ContainsFileDropList())
+                if (copiedPages != null)
                 {
-                    Import(Clipboard.GetFileDropList().Cast<string>().ToArray(), false);
+                    if (copiedAt == clipboard.Sequence)
+                    {
+                        InsertCopies(copiedPages);
+                        return;
+                    }
+                    // A new external copy supersedes the internal page snapshot.
+                    copiedPages = null;
+                }
+                var files = clipboard.Files();
+                if (files != null && files.Length > 0)
+                {
+                    Import(files, false);
                     return;
                 }
 
-                var image = Clipboard.GetImage();
+                var image = clipboard.Image();
                 if (image == null)
                 {
-                    Say("请先截图或复制图片，再按 Ctrl+V。");
+                    Say("请先在轻页中复制页面，或复制图片和文件，再按 Ctrl+V。");
                     return;
                 }
 
@@ -640,7 +698,7 @@ namespace PaperDesk
 
             mMenu.Items.Add(new Separator());
             AddItem(mMenu, "运行环境检查", () => MessageBox.Show(View, Program.Diagnosis(), "环境检查"));
-            AddItem(mMenu, "关于轻页", () => MessageBox.Show(View, "轻页 PaperDesk Native v3.0-beta.2\n作者 jason-vr3 · AI 辅助开发（OpenAI Codex）\nhttps://github.com/jason-vr3/PaperDesk\n\n本机离线处理 · AGPL v3 · 不提供担保\nPDFium / iTextSharp 5.5.13.7 / Bouncy Castle\n© 1998–2026 iText Group NV，组件许可见 licenses。\n\n复制 Ctrl+D，粘贴 Ctrl+V，选择 Ctrl+A，旋转 Ctrl+L/R。\n按 Home / End 首末页，双击预览收起或恢复侧栏。", "关于轻页"));
+            AddItem(mMenu, "关于轻页", () => MessageBox.Show(View, "轻页 PaperDesk Native v3.0-beta.3\n作者 jason-vr3 · AI 辅助开发（OpenAI Codex）\nhttps://github.com/jason-vr3/PaperDesk\n\n本机离线处理 · AGPL v3 · 不提供担保\nPDFium / iTextSharp 5.5.13.7 / Bouncy Castle\n© 1998–2026 iText Group NV，组件许可见 licenses。\n\n复制所选页 Ctrl+C，粘贴 Ctrl+V，直接创建副本 Ctrl+D。\n全选 Ctrl+A，旋转 Ctrl+L/R。\n按 Home / End 首末页，双击预览收起或恢复侧栏。", "关于轻页"));
             mMenu.IsOpen = true;
         }
 
@@ -655,7 +713,9 @@ namespace PaperDesk
             };
             bool any = Current() >= 0;
             AddItem(menu, "插入文件…", () => Choose(true));
-            AddItem(menu, "复制页面     Ctrl+D", Duplicate, any);
+            AddItem(menu, "复制页面     Ctrl+C", CopyPages, any);
+            AddItem(menu, "粘贴     Ctrl+V", Paste);
+            AddItem(menu, "直接创建副本     Ctrl+D", Duplicate, any);
             AddItem(menu, "删除页面     Delete", Delete, any);
             AddItem(menu, "逆时针旋转 90°", () => Rotate(-1), any);
             AddItem(menu, "顺时针旋转 90°", () => Rotate(1), any);
@@ -663,6 +723,20 @@ namespace PaperDesk
             AddItem(menu, "提取所选页面…", () => ExportDialog(false, 1), any);
             AddItem(menu, "全选页面     Ctrl+A", () => list.SelectAll(), Doc.Sheets.Count > 0);
             menu.IsOpen = true;
+        }
+
+        internal bool PageShortcut(Key key, ModifierKeys modifiers, IInputElement focus)
+        {
+            if (modifiers != ModifierKeys.Control || focus is TextBoxBase || focus is PasswordBox || jobs != null)
+                return false;
+            switch (key)
+            {
+                case Key.C: CopyPages(); break;
+                case Key.V: Paste(); break;
+                case Key.D: Duplicate(); break;
+                default: return false;
+            }
+            return true;
         }
 
         void Keys(object sender, KeyEventArgs e)
@@ -676,7 +750,13 @@ namespace PaperDesk
                 return;
             }
 
-            if (Keyboard.FocusedElement is TextBox)
+            var focus = Keyboard.FocusedElement;
+            if (PageShortcut(key, Keyboard.Modifiers, focus))
+            {
+                e.Handled = true;
+                return;
+            }
+            if (focus is TextBoxBase || focus is PasswordBox)
                 return;
             bool ctrl = (Keyboard.Modifiers & ModifierKeys.Control) != 0, shift = (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
             if (ctrl)
@@ -706,12 +786,6 @@ namespace PaperDesk
                         break;
                     case Key.A:
                         list.SelectAll();
-                        break;
-                    case Key.V:
-                        Paste();
-                        break;
-                    case Key.D:
-                        Duplicate();
                         break;
                     case Key.D0:
                         SetZoom(0);

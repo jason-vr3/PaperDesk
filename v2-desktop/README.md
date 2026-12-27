@@ -1,10 +1,18 @@
-# 轻页 PaperDesk Desktop v2.0-beta.3
+# 轻页 PaperDesk Desktop v2.0-beta.4
 
 作者 [jason-vr3](https://github.com/jason-vr3) · Windows x64 免安装版 · [AI 辅助开发说明](AI_ASSISTANCE.md)
 
 面向办公文档的本地 PDF 工具。整页预览、拖放排序、粘贴截图、合并与压缩都在电脑上完成。无需注册、联网或安装 Python。
 
 ![31 页混合文档的实际窗口](assets/screenshot.png)
+
+## v2.0-beta.4 更新
+
+- 在缩略图中选一页或多页按 Ctrl+C，选好插入位置后按 Ctrl+V，在最后一个选中页后插入副本。无选区时追加到末尾。也可用右键菜单和右上角的「粘贴页面」。
+- 每次粘贴都保留复制时的内容方向、裁剪范围、A4 方向和页边距。修改或删除原页不影响已经复制的内容。新副本可独立编辑、撤销和重做。「保留 PDF 原尺寸」仍按当前文档统一设置。
+- 工具栏「复制」和 Ctrl+D 可以立即生成副本。页码输入框中的 Ctrl+C、Ctrl+V 仍用于编辑数字。
+- 页面的复制记录仅在本窗口内存中保留，不将页面、截图或原文件写入系统剪贴板。系统剪贴板变更后自动清除内部复制记录，此时可粘贴新复制的截图或文件。新建文档或关闭窗口也会清除记录。
+- 首页和编辑区左上角都显示当前版本号。
 
 ## v2.0-beta.3 更新
 
@@ -21,7 +29,7 @@
 
 ## 开始
 
-1. 将 `PaperDesk-Desktop-v2.0-beta.3-Windows-x64.zip` 完整解压到新目录。请保留 `_internal` 文件夹，避免与旧版混用。
+1. 将 `PaperDesk-Desktop-v2.0-beta.4-Windows-x64.zip` 完整解压到新目录。请保留 `_internal` 文件夹，避免与旧版混用。
 2. 打开 `PaperDesk-Desktop.exe`。拖入 PDF 和图片，或按 Ctrl+V 粘贴截图。每张图片占一页，默认追加到末尾。可选 JPG、PNG、WebP、BMP、TIFF，多帧图片仅读第一帧。
 3. 选中缩略图并拖动即可排序。按住 Ctrl 或 Shift 可多选，右键可在当前页之前或之后插入文件。选择「按页码插入 PDF」可指定页码和插入位置，例如 `1,3-5`。
 4. 点击「导出 PDF」。确认范围与质量，生成后可翻页检查大小和清晰度，再选择另存路径。建议保留原件。
@@ -49,8 +57,9 @@
 
 | 快捷键 | 操作 |
 | --- | --- |
-| Ctrl+O / Ctrl+V | 追加文件 / 粘贴截图或文件 |
-| Ctrl+A / Ctrl+D / Delete | 全选 / 复制选中页 / 删除 |
+| Ctrl+O | 追加文件 |
+| Ctrl+C / Ctrl+V | 复制选中页 / 粘贴页面、截图或文件 |
+| Ctrl+A / Ctrl+D / Delete | 全选 / 就地生成副本 / 删除 |
 | Ctrl+L / Ctrl+R | 左转 / 右转 90° |
 | Alt+↑ / Alt+↓ | 移动页面 |
 | Ctrl+Z / Ctrl+Y | 撤销 / 重做 |
@@ -77,7 +86,7 @@
 
 ## 从源码运行与构建
 
-建议使用 Windows x64、CPython 3.12.10 x64。解压与此版本对应的 `PaperDesk-Desktop-v2.0-beta.3-source.zip`，在 `v2-desktop` 目录打开 PowerShell。开发运行只需下列命令。
+建议使用 Windows x64、CPython 3.12.10 x64。解压与此版本对应的 `PaperDesk-Desktop-v2.0-beta.4-source.zip`，在 `v2-desktop` 目录打开 PowerShell。开发运行只需下列命令。
 
 ```powershell
 python -m venv .venv

@@ -9,6 +9,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using System.Windows.Input;
 using System.Collections.Generic;
 using iTextSharp.text.pdf;
 using iTextSharp.text.pdf.parser;
@@ -272,6 +273,117 @@ namespace PaperDesk
             }
         }
 
+        sealed class FakeClipboard : IClipboardSource
+        {
+            public uint Sequence { get; set; }
+            public BitmapSource Picture;
+            public string[] Paths;
+            public int Reads;
+            public string[] Files() { Reads++; return Paths; }
+            public BitmapSource Image() { Reads++; return Picture; }
+        }
+
+        static void WaitForImport(Window win)
+        {
+            var wait = Stopwatch.StartNew();
+            while (((Border)win.FindName("Busy")).Visibility == Visibility.Visible && wait.ElapsedMilliseconds < 15000)
+                Pump(60);
+        }
+
+        static void CheckPageCopies(Workbench desk, FakeClipboard clip, Project original, string dir)
+        {
+            var project = original.Clone();
+            var pdf = project.Sheets[1];
+            var picture = project.Sheets[3];
+            pdf.Rotate(1);
+            // Keep the search line inside the visible crop even after the source's
+            // built-in /Rotate and the subsequent user rotation.
+            pdf.Crop = new D.RectangleF(.44f, .03f, .52f, .88f);
+            pdf.Direction = PaperMode.Landscape;
+            pdf.Margin = 17;
+            picture.Rotate(-1);
+            picture.Crop = new D.RectangleF(.14f, .19f, .67f, .36f);
+            picture.Direction = PaperMode.Portrait;
+            picture.Margin = 11;
+            desk.Commit(project, new[] { 3, 1 });
+            var viewport = (ListBox)desk.View.FindName("Pages");
+            var jump = (TextBox)desk.View.FindName("Jump");
+            Func<Key, bool> ctrl = k => desk.PageShortcut(k, ModifierKeys.Control, viewport);
+            Check(ctrl(Key.C) && desk.Doc == project && clip.Reads == 0, "Ctrl+C snapshots pages in document order without reading clipboard contents");
+            Check(!desk.PageShortcut(Key.C, ModifierKeys.Control, jump) &&
+                  !desk.PageShortcut(Key.V, ModifierKeys.Control, jump) &&
+                  !desk.PageShortcut(Key.V, ModifierKeys.Control, new PasswordBox()) &&
+                  !desk.PageShortcut(Key.C, ModifierKeys.Control | ModifierKeys.Alt, viewport),
+                  "editor shortcuts and unrelated modifier chords pass through");
+            desk.Rotate(1);
+            desk.Direction(PaperMode.Auto);
+            desk.Select(0);
+            var before = desk.Doc;
+            Check(ctrl(Key.V) && desk.Doc.Sheets.Count == 6 && desk.Selection().SequenceEqual(new[] { 1, 2 }),
+                  "Ctrl+V inserts after destination and selects the pasted range");
+            var pasted = desk.Doc;
+            Check(pasted.Sheets[1].CacheId(false) == pdf.CacheId(false) &&
+                  pasted.Sheets[2].CacheId(false) == picture.CacheId(false) &&
+                  pasted.Sheets[1].Id != pdf.Id && pasted.Sheets[2].Id != picture.Id &&
+                  pasted.Sheets[1].Source == pdf.Source && pasted.Sheets[2].Source == picture.Source,
+                  "PDF and image retain crop, turns, margin, paper, source and unique identities");
+            desk.History(false);
+            Check(desk.Doc == before, "one undo removes a multi-page paste");
+            desk.History(true);
+            Check(desk.Doc == pasted, "redo restores the entire paste");
+            desk.Rebuild(new[] { 1, 2 });
+            desk.Rotate(1);
+            Check(desk.Doc.Sheets[1].Turn != pdf.Turn && pdf.Turn == 1 && pasted.Sheets[1].Turn == 1 &&
+                  desk.Doc.Sheets[2].Turn != picture.Turn && picture.Turn == 3 && pasted.Sheets[2].Turn == 3,
+                  "editing a pasted page leaves snapshot and history unchanged");
+            desk.Button("Duplicate").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(desk.Doc.Sheets.Count == 8 && desk.Doc.Sheets[3].CacheId(false) == desk.Doc.Sheets[1].CacheId(false) &&
+                  desk.Doc.Sheets[4].CacheId(false) == desk.Doc.Sheets[2].CacheId(false), "toolbar creates edited copies immediately");
+            Check(ctrl(Key.D) && desk.Doc.Sheets.Count == 10 && desk.Doc.Sheets[5].CacheId(false) == desk.Doc.Sheets[1].CacheId(false),
+                  "Ctrl+D duplicates directly");
+            desk.Button("Paste").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(desk.Doc.Sheets.Count == 12 && desk.Doc.Sheets[7].CacheId(false) == pdf.CacheId(false) &&
+                  desk.Doc.Sheets[8].CacheId(false) == picture.CacheId(false) &&
+                  desk.Doc.Sheets.Select(p => p.Id).Distinct().Count() == 12 && clip.Reads == 0,
+                  "toolbar paste repeats the saved snapshot independently of Ctrl+D and later edits");
+            desk.Rebuild(Enumerable.Range(0, 12));
+            desk.Delete();
+            Check(ctrl(Key.V) && desk.Doc.Sheets.Count == 2 && desk.Doc.Sheets[0].CacheId(false) == pdf.CacheId(false),
+                  "clipboard pages remain available after deleting the source");
+            var path = Path.Combine(dir, "page-copies.pdf");
+            Exporter.Save(path, desk.Doc.Sheets, false, new Profile(), CancellationToken.None, (a, b) => { });
+            using (var reader = new PdfReader(path))
+                Check(reader.NumberOfPages == 2 && reader.GetPageSize(1).Width > 800 && reader.GetPageSize(2).Width < 600 &&
+                      PdfTextExtractor.GetTextFromPage(reader, 1).Contains("Searchable page 2"),
+                      "pasted pages export in order with fixed paper and searchable PDF text");
+            clip.Sequence++;
+            clip.Picture = Render.CropView(picture, 180);
+            ctrl(Key.V);
+            WaitForImport(desk.View);
+            Check(desk.Doc.Sheets.Count == 3 && desk.Doc.Sheets.Last().Source.Name == "粘贴图片.png" &&
+                  desk.Doc.Sheets.Last().Width == clip.Picture.PixelWidth && clip.Reads == 2,
+                  "external image supersedes internal snapshot and appends");
+            ctrl(Key.C);
+            clip.Sequence++;
+            clip.Paths = new[] { Path.Combine(dir, "input.pdf") };
+            ctrl(Key.V);
+            WaitForImport(desk.View);
+            Check(desk.Doc.Sheets.Count == 6 && desk.Doc.Sheets.Last().Source.Name == "input.pdf" && clip.Reads == 3,
+                  "external file list supersedes internal pages and image");
+            ctrl(Key.C);
+            clip.Sequence++;
+            clip.Paths = null;
+            clip.Picture = null;
+            ctrl(Key.V);
+            Check(desk.Doc.Sheets.Count == 6 && clip.Reads == 5, "unrelated clipboard change cannot paste stale pages");
+            ctrl(Key.C);
+            desk.Rebuild(Enumerable.Range(0, 6));
+            desk.Delete();
+            desk.New();
+            ctrl(Key.V);
+            Check(desk.Doc.Sheets.Count == 0 && clip.Reads == 7, "new document releases the page snapshot");
+        }
+
         public static int Run(string dir)
         {
             Directory.CreateDirectory(dir);
@@ -281,7 +393,8 @@ namespace PaperDesk
             SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
             var watch = Stopwatch.StartNew();
             var app = new Application();
-            var desk = new Workbench();
+            var clipboard = new FakeClipboard();
+            var desk = new Workbench(clipboard);
             var win = desk.View;
             win.ShowActivated = false;
             win.ShowInTaskbar = false;
@@ -297,6 +410,8 @@ namespace PaperDesk
             Pump(180);
             Capture(win, Path.Combine(dir, "empty.png"));
             Check(win.IsLoaded && desk.Current() < 0, "WPF shell and empty workspace");
+            var version = (TextBlock)win.FindName("Version");
+            Check(version.IsVisible && version.Text.Contains("v3.0-beta.3"), "home corner version visible");
             Check(Program.Diagnosis().Contains("加载成功"), "native renderer loads");
             var pattern = Pattern();
             var pdf = Document(3, pattern);
@@ -344,10 +459,10 @@ namespace PaperDesk
             Check(((Image)win.FindName("Preview")).Source == initialPreview, "same preview reuses current bitmap");
             Check(desk.Button("Crop").IsEnabled, "single PDF selection enables crop");
             CheckCrops(dir, pages);
+            CheckPageCopies(desk, clipboard, original, dir);
+            desk.Commit(original, new[] { 0 });
             desk.Import(new[] { "粘贴图片.png" }, false, pattern);
-            var wait = Stopwatch.StartNew();
-            while (((Border)win.FindName("Busy")).Visibility == Visibility.Visible && wait.ElapsedMilliseconds < 10000)
-                Pump(60);
+            WaitForImport(win);
             Check(desk.Doc.Sheets.Count == 5 && desk.Doc.Sheets.Last().Source.Name == "粘贴图片.png", "clipboard byte import appends without touching system clipboard");
             desk.Button("Left").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Check(desk.Doc.Sheets.Last().Turn == 3, "toolbar rotates counterclockwise");

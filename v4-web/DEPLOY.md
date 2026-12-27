@@ -1,6 +1,6 @@
 # 轻页 Web 部署指南
 
-适用于 PaperDesk Web v4.0-beta.2。下文命令从解压后的 `PaperDesk-Web-v4.0-beta.2-deploy.zip` 根目录执行。只有源码包时，先按 [README](README.md) 构建。部署包同时收录两个站点的成品目录、配置和源码。
+适用于 PaperDesk Web v4.0-beta.3。下文命令从解压后的 `PaperDesk-Web-v4.0-beta.3-deploy.zip` 根目录执行。只有源码包时，先按 [README](README.md) 构建。部署包同时收录两个站点的成品目录、配置和源码。
 
 | 使用场景 | 选择 | 访问方式 |
 | --- | --- | --- |
@@ -15,13 +15,19 @@
 
 ## 已部署站点如何升级
 
-- **Pages 直接上传**　进入原 Pages 项目，选择「Create a new deployment」和「Production」。拖入 `PaperDesk-Web-v4.0-beta.2-public.zip`，确认部署。ZIP 第一层直接包含 `index.html`。不要上传完整部署套件、源码包或外层文件夹。使用 Git 集成的 Pages 项目请走原构建流程，见[官方直接上传说明](https://developers.cloudflare.com/pages/get-started/direct-upload/)。
-- **Workers**　使用 `PaperDesk-Web-v4.0-beta.2-deploy.zip`，解压后沿用原有 Worker 名称、路由和认证配置。原来用密码模式的站点继续使用 `private-dist/` 和密码 Worker，保留 Secrets，按第 2 节重新部署。不要用公开站 ZIP 覆盖密码站。
-- **验证更新**　先保存未导出的文档。公开站点上线后联网打开一次，让浏览器获取新离线资源，关闭所有轻页标签页和已安装的轻页窗口后重新打开。在帮助中查看 `v4.0-beta.2`，用示例尝试右转、裁剪和导出。旧版在其他标签页中仍运行时，浏览器可能延后启用新缓存。
+- **Pages 直接上传**　进入原 Pages 项目，选择「Create a new deployment」和「Production」。拖入 `PaperDesk-Web-v4.0-beta.3-public.zip`，确认部署。ZIP 第一层直接包含 `index.html`。不要上传完整部署套件、源码包或外层文件夹。使用 Git 集成的 Pages 项目请走原构建流程，见[官方直接上传说明](https://developers.cloudflare.com/pages/get-started/direct-upload/)。
+- **Workers**　使用 `PaperDesk-Web-v4.0-beta.3-deploy.zip`，解压后沿用原有 Worker 名称、路由和认证配置。原来用密码模式的站点继续使用 `private-dist/` 和密码 Worker，保留 Secrets，按第 2 节重新部署。不要用公开站 ZIP 覆盖密码站。
+- **验证更新**　先保存未导出的文档。公开站点上线后联网打开一次，让浏览器获取新离线资源，关闭所有轻页标签页和已安装的轻页窗口后重新打开。在首页左上角核对 `v4.0-beta.3`，用示例尝试右转、裁剪、Ctrl+C、Ctrl+V 和导出。旧版在其他标签页中仍运行时，浏览器可能延后启用新缓存。
+
+### 首页访问 IP
+
+在 HTTPS 站点上，应用通过相同域名的 [Cloudflare 诊断接口](https://developers.cloudflare.com/fundamentals/reference/cdn-cgi-endpoint/) `/cdn-cgi/trace` 读取 `ip=`。Pages 直接上传包无需添加函数、密钥或其他服务。访问 `https://你的域名/cdn-cgi/trace` 可核对显示的地址。以 Cloudflare 看到的本次请求为准，VPN、代理及共享网络通常显示出口 IP。
+
+页面加载或恢复联网时查询一次，不轮询、不将响应加入离线缓存。应用只显示 IP，进入编辑区后自动隐藏。站点不支持该接口、网络离线、接口返回异常或超时会自动略过，不影响编辑与导出。对外分享首页截图前请留意是否需要遮盖 IP。
 
 ## 1　Cloudflare Pages 公开站
 
-1. 进入 Workers & Pages，创建 Pages 项目，选择直接上传静态资源。使用交付中的 `PaperDesk-Web-v4.0-beta.2-public.zip`，或选取 `dist/` 目录。ZIP 的第一层应当能看到 index.html、sw.js 和 engine/。
+1. 进入 Workers & Pages，创建 Pages 项目，选择直接上传静态资源。使用交付中的 `PaperDesk-Web-v4.0-beta.3-public.zip`，或选取 `dist/` 目录。ZIP 的第一层应当能看到 index.html、sw.js 和 engine/。
 2. 填写项目名并部署，打开平台给出的 HTTPS 网址。确认「用示例体验」可以生成 PDF，等到「已可离线使用」再试断网刷新。
 3. 可另加自定义域名。更新时选择同一项目创建新部署，重新上传完整资源。无需填写运行时环境变量。
 
@@ -161,7 +167,7 @@ curl -I -u paperdesk https://pdf.example.com/engine/vendor/mupdf-wasm.wasm
 
 - 公开站前三条应为 200。密码站无凭据时前三条均应为 401，最后一条输入正确密码后应为 200，WASM 类型为 `application/wasm`。请在新的隐私窗口复核访问控制。HTTP Basic 的认证可能在浏览器会话中持续，公共电脑使用后请关闭所有隐私窗口。
 - 无法加载引擎时先检查 WASM 是否误返回 HTML、JS 类型、CSP 和代理缓存。保留模板里的 `worker-src 'self'` 和 `'wasm-unsafe-eval'`，避免第三方脚本注入、自动改写 JS 和跨版本混用。
-- 在网络面板中核查导入、编辑和下载。过程中只应有同站程序资源请求，无上传文档的 POST 请求。手机测试选择照片、裁剪、旋转和另存。公开版应可离线打开示例，私密版不会注册离线缓存。
+- 在网络面板中核查导入、编辑和下载。只应有同站程序资源和上述访问 IP 查询，无上传文档的 POST 请求。手机测试选择照片、裁剪、旋转和另存。公开版应可离线打开示例，私密版不会注册离线缓存。
 - 更新时保留上版 ZIP、凭据文件和服务器配置。先在新目录展开完整站点，核对后整体切换。在 Cloudflare 可回退到上一个部署，VPS 切回旧目录。保存文档并关闭全部旧标签页，再重新打开以激活新的离线版本。清理站点缓存前务必先下载文档。
 
 以上模板在本地验证的范围见 [测试记录](VALIDATION.md)。交付时未改动任何 VPS、NAS、域名或 Cloudflare 账户。

@@ -18,6 +18,9 @@ header{display:flex;align-items:center;padding:24px clamp(20px,4.2vw,72px) 12px;
 .brand{display:flex;align-items:center;gap:10px;user-select:none}
 .brand img{width:42px;height:42px;filter:drop-shadow(0 4px 6px #3975cb35)}
 .brand strong{font-size:1.38rem;letter-spacing:-.04em;font-weight:750}
+#accessIP{color:var(--muted);font-size:.8rem;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+body.editing #accessIP{display:none}
+#version{font-size:.8rem;font-weight:500;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
 .brand span{font-size:1.22rem;letter-spacing:-.05em;color:var(--muted);font-weight:540}
 .space{flex:1;min-width:0}.sep{width:1px;height:22px;background:var(--line);margin:0 6px;flex-shrink:0}
 .quiet{color:var(--muted);font-size:.88rem;font-weight:500}
@@ -153,6 +156,16 @@ input[type=range]{accent-color:#1878ed;width:145px}
  .thumb canvas{width:61px;height:70px}.thumb b{padding:0;font-size:.78rem}.thumb small{display:none}.thumb>div{flex:0 0 auto}
  .thumb input{top:0;right:0;width:17px;height:17px}.thumb.target{border-top:1px solid transparent;border-left:3px solid var(--blue)}
  dialog{padding:19px}.dfoot{gap:5px}.dfoot button{padding:0 12px}input:not([type=checkbox]),select{font-size:16px!important}
+}
+@media(max-width:1020px){
+ body:not(.editing) header{flex-wrap:wrap;row-gap:4px}
+ #accessIP{order:1;flex:0 0 100%;padding-left:52px}
+}
+@media(max-width:740px){#accessIP{font-size:.75rem;padding-left:42px}}
+@media(max-width:500px){
+ .brand{display:grid;grid-template-columns:auto auto auto;gap:0 7px;line-height:1.15}
+ .brand img{grid-row:1/3}
+ #version{grid-column:2/4;font-size:.72rem;margin-top:2px}
 }
 @media(max-height:610px){.folder{max-height:15vh}.drop{padding:15px 15px 25px}.welcome{gap:11px}.start{margin:16px 0}.editing header{display:none}#desk{padding-top:5px}aside{max-height:100%}}
 @media(max-height:510px) and (max-width:940px){aside{display:none}.editbar button span{display:none}.editbar button{min-height:32px}.rail button{min-height:31px}.editbar,.viewer{padding:2px 8px}.workbar{padding:3px 6px}.editbar .space{display:block}#sheetCaption{display:none}}
